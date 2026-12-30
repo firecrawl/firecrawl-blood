@@ -17,6 +17,7 @@ Lists and links in the Markdown are closer to the page. [@lucasmariano003-wq](ht
 - A paragraph that starts with a number, such as `7. A separate note.`, no longer becomes the next item of the list above it. The same goes for the list below it, for paragraphs that start with a dash, and inside items and quotes. ([#26](https://github.com/kllymx/firecrawl-blood/issues/26) by [@lucasmariano003-wq](https://github.com/lucasmariano003-wq))
 - Two numbered lists right below each other keep their numbers. They were read as one list. Where the numbers don't go on, the second list now has `1)` instead of `1.`.
 - A numbered list inside an item that doesn't start at 1 is a list again, and not more text of the item.
+- In PDFs too, numbered paragraphs stay out of the list above them, and lists keep their numbers. Lines such as `(2)` or `a)` right below an item are no longer read as more text of it.
 
 ## 0.5.0
 
