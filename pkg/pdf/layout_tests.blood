@@ -45,6 +45,34 @@ test "lists" {
     assert md.contains("1. first\n2. second\n")
 }
 
+/// The Markdown of lines set below each other, those that start with a space a little further in.
+priv fn lines_from(lines: Vec<str>) -> str {
+    let c = ""
+    for i in 0..lines.len() { if lines[i].len() > 0 { c.push(put("F", 10, if lines[i].starts_with(" ") { 90 } else { 72 }, 700 - 14 * i, lines[i].trim())) } }
+    text_from(c).trim().clone()
+}
+
+test "a paragraph with a number is not taken into the list above it" {
+    assert lines_from(["1. one thing here", "2. two things here", "", "", "", "2026. A year of its own."]) == "1. one thing here\n2. two things here\n\n2026\\. A year of its own."
+    assert lines_from(["1. one thing here", "2. two things here", "", "", "", "22."]) == "1. one thing here\n2. two things here\n\n22\\."
+    assert lines_from(["2026. A year of its own."]) == "2026. A year of its own."
+}
+
+test "the items of a list keep their numbers" {
+    assert lines_from(["1. one thing here", "2. two things here", "3. three things here"]) == "1. one thing here\n2. two things here\n3. three things here"
+    assert lines_from(["1. one thing here", "2. two things here", "5. five things here", "6. six things here"]) == "1. one thing here\n2. two things here\n5) five things here\n6) six things here"
+    assert lines_from(["1. one thing here", "2. two things here", "1. one more thing", "2. two more things"]) == "1. one thing here\n2. two things here\n1) one more thing\n2) two more things"
+}
+
+test "a line such as (2) or a) is no more text of the item above it" {
+    assert lines_from(["1. one thing here", "\\(2\\) not in it", "1. inside of two", "2. again inside"]) == "1. one thing here\n\n(2) not in it\n1. inside of two\n2. again inside"
+    assert lines_from(["1. one thing here", "a\\) letter a", "b\\) letter b", "2. two things here"]) == "1. one thing here\n\na) letter a\nb) letter b\n\n2. two things here"
+}
+
+test "what belongs to an item with a long number is set in as far as that asks for" {
+    assert lines_from(["9. nine things here", " \\225 inside of nine", "10. ten things here", " \\225 inside of ten"]) == "9. nine things here\n   - inside of nine\n10. ten things here\n    - inside of ten"
+}
+
 test "two columns are read one after the other" {
     let c = ""
     for i in 0u64..20 {

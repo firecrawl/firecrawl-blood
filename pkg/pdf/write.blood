@@ -5,6 +5,21 @@ namespace fcb.pdf
 @derive(Copy)
 priv struct Span { from: u32, style: u8, link: u32 }
 
+/// A list that a renderer sees above the next line, with the ones it is in before it.
+@derive(Copy)
+priv struct Above {
+    /// How far its items are set in, and the text in them.
+    room: u32
+    inside: u32
+    /// The sign behind its numbers as it is written and as it is in the document. '-' for bullets.
+    sign: u8
+    own: u8
+    /// The number a renderer gives its next item.
+    next: u32
+    /// Whether it is a list of the document, and not a paragraph that looks like one.
+    listed: bool
+}
+
 priv struct Writer {
     out: Vec<u8> = []
     most: u64 = 0
@@ -15,6 +30,9 @@ priv struct Writer {
     /// Where the marks of the list items around the current one stand, and how far each is set in.
     around: Vec<(f32, u32)> = []
     flow: u32 = 0
+    above: Vec<Above> = []
+    /// The next number of the list that ended last, for when it goes on below other text.
+    left: u32 = 0
 }
 
 priv fn write_document(st: Story, urls: Vec<str>, most: u64, mut b: Budget) -> Writer {
@@ -27,6 +45,7 @@ priv fn write_document(st: Story, urls: Vec<str>, most: u64, mut b: Budget) -> W
         let start = w.out.len()
         let first = st.lines[k.first.to_u64()]
         if k.kind != ITEM && !k.tight { w.around.clear() }
+        if k.kind != ITEM && k.kind != TEXT && k.kind != CAPTION { w.above.clear(); w.left = 0 }
         if k.kind == HEADING {
             gap(mut w, 2)
             for _ in 0..k.level.to_u64() { w.out.push('#') }
@@ -39,14 +58,20 @@ priv fn write_document(st: Story, urls: Vec<str>, most: u64, mut b: Budget) -> W
             gap(mut w, 2)
             write_grid(mut w, st, urls, first)
         } else if k.kind == ITEM {
-            gap(mut w, if before.kind == ITEM && i > 0 { 1 } else { 2 })
-            set_in(mut w, first)
+            let close = before.kind == ITEM && i > 0
+            gap(mut w, if close { 1 } else { 2 })
+            let line = w.out.len()
+            let room = set_in(mut w, first, if first.mark == NUMBER { number_width(st, first) } else { 2 })
             if first.mark != NUMBER { w.out.push_bytes(b"- ") }
             write_lines(mut w, st, urls, k, first.mark != NUMBER, true)
+            keep_number(mut w, line, room, close)
         } else {
-            if k.joins && before.kind != HEADING && i > 0 { join_line(mut w.out, first.lead, st.lines[before.end.to_u64() - 1].keeps_hyphen) }
-            else { gap(mut w, if k.tight && before.kind != HEADING { 1 } else { 2 }) }
+            let joins = k.joins && before.kind != HEADING && i > 0
+            let close = k.tight && before.kind != HEADING
+            if joins { join_line(mut w.out, first.lead, st.lines[before.end.to_u64() - 1].keeps_hyphen) } else { gap(mut w, if close { 1 } else { 2 }) }
+            let line = w.out.len()
             write_lines(mut w, st, urls, k, false, true)
+            if !joins { keep_text(mut w, line, close) }
         }
         if w.out.len() > most { cut_at_line(mut w.out, larger(start, most / 2), most); w.full = true; break }
     }
@@ -102,9 +127,78 @@ priv fn gap(mut w: Writer, lines: u64) {
     if w.out.len() > 0 { for _ in 0..lines { w.out.push('\n') } }
 }
 
-/// Sets a list item in below the item it belongs to.
+/// The sign of the list item that `t` starts with from `s` on, where it stands and the number before it.
+/// 0 when a renderer sees none.
 @overflow(wrap)
-priv fn set_in(mut w: Writer, l: Line) {
+priv fn item_at(t: Vec<u8>, s: u64) -> (u8, u64, u32) {
+    let i = s
+    let n: u32 = 0
+    while i < t.len() && i - s < 9 && is_digit(t[i]) { n = n * 10 + (t[i] - '0').to_u32(); i += 1 }
+    let c = at(t, i)
+    let sign = if i > s { c == '.' || c == ')' } else { c == '-' || c == '+' || c == '*' }
+    if sign && (i + 1 >= t.len() || t[i + 1] == ' ' || t[i + 1] == '\n') { (c, i, n) } else { (0, s, 0) }
+}
+
+/// How far the text of a numbered item is set in: as far as a renderer asks for, or 3.
+@overflow(wrap)
+priv fn number_width(st: Story, l: Line) -> u32 {
+    let (sign, i, _) = item_at(st.text, l.text.to_u64())
+    if sign == 0 { 3 } else { (i - l.text.to_u64()).to_u32() + 2 }
+}
+
+/// Puts `c` before the byte at `i`.
+priv fn put_in(mut out: Vec<u8>, i: u64, c: u8) {
+    let rest: Vec<u8> = out[i..].to_vec()
+    out.truncate(i)
+    out.push(c)
+    out.push_bytes(rest)
+}
+
+/// Sees to it that the item on the line from `line` is shown with its own number. A number that does not
+/// follow gets the other sign, which starts a new list. An item that is none in Markdown, such as `(2)`,
+/// gets a blank line where it would go on with the item above it, and so does the item after those.
+@overflow(wrap)
+priv fn keep_number(mut w: Writer, line: u64, room: u32, close: bool) {
+    let (own, i, number) = item_at(w.out, line + room.to_u64())
+    let last: Option<Above> = .None
+    while w.above.len() > 0 && room < w.above[w.above.len() - 1].inside { last = .Some(w.above[w.above.len() - 1]); w.above.truncate(w.above.len() - 1) }
+    if own == 0 {
+        if close && last is .Some(x) { put_in(mut w.out, line, '\n'); w.left = x.next }
+        return
+    }
+    let inside = (i - line).to_u32() + 2
+    let counts = own == '.' || own == ')'
+    let sign = own
+    if last is .Some(x) {
+        if counts && x.own == own && number == x.next { sign = x.sign }
+        else if counts && x.sign == own && number != x.next { sign = if own == '.' { ')' } else { '.' } }
+        w.out[i] = sign
+    } else if close && counts && number != 1 {
+        // Below text, only a list that starts with 1 may begin.
+        if number != w.left { return }
+        put_in(mut w.out, line, '\n')
+    }
+    w.left = 0
+    w.above.push(Above { room, inside, sign, own, next: number + 1, listed: true })
+}
+
+/// Keeps the paragraph on the line from `line` out of the list above it.
+@overflow(wrap)
+priv fn keep_text(mut w: Writer, line: u64, close: bool) {
+    let (sign, i, number) = item_at(w.out, line)
+    let counts = sign == '.' || sign == ')'
+    if counts && w.above.len() > 0 && w.above[0].sign == sign && (w.above[0].listed || number != w.above[0].next) { put_in(mut w.out, i, '\\'); counts = false }
+    // Right below an item, it is more text of that.
+    if close && !(counts && w.above.len() > 0) { return }
+    if w.above.len() > 0 { w.left = w.above[0].next }
+    w.above.clear()
+    if counts { w.above.push(Above { room: 0, inside: (i - line).to_u32() + 2, sign, own: sign, next: number + 1, listed: false }) }
+}
+
+/// Sets a list item in below the item it belongs to, and says how far. What belongs to it is set in by
+/// `width` more.
+@overflow(wrap)
+priv fn set_in(mut w: Writer, l: Line, width: u32) -> u32 {
     if l.flow != w.flow && w.around.len() > 0 && off(w.around[0].0, l.x0) > 2.0 { w.around.clear() }
     w.flow = l.flow
     while w.around.len() > 0 && l.x0 < w.around[w.around.len() - 1].0 - 0.45 * l.size { w.around.truncate(w.around.len() - 1) }
@@ -114,8 +208,9 @@ priv fn set_in(mut w: Writer, l: Line) {
         room = inside
         if l.x0 <= x + 0.45 * l.size { w.around.truncate(w.around.len() - 1); room = if w.around.len() > 0 { w.around[w.around.len() - 1].1 } else { 0 } }
     }
-    if w.around.len() < 6 { w.around.push((l.x0, room + if l.mark == NUMBER { 3 } else { 2 })) }
+    if w.around.len() < 6 { w.around.push((l.x0, room + width)) }
     for _ in 0..room { w.out.push(' ') }
+    room
 }
 
 /// Whether a byte is a letter or a part of one.

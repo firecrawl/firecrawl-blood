@@ -1,7 +1,7 @@
 /// A TLS 1.2 client without I/O, for sites that don't speak TLS 1.3.
 Package {
     name: "fcb.tls12"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: [.Fs]
     deps: [
         Dep { name: "tls", source: .Blood, caps: [.Fs] }

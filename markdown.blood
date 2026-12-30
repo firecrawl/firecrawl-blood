@@ -41,8 +41,26 @@ priv enum Ending { Block, Main, Heading, Mark, List, Item, Quote, Pre, Table, Ro
 @derive(Copy) priv struct ListState {
     ordered: bool
     next: u64
-    /// Whether one of its items has been written.
+    /// Whether one of its items has been written, and the number of the last one that was.
     begun: bool = false
+    last: u64 = 0
+    /// What stands behind its numbers.
+    sign: u8 = '.'
+}
+
+/// The list that a renderer sees in the last lines of a quote, an item or the page. The next line goes on
+/// with it when it starts with the same sign, whatever its number is.
+@derive(Copy) priv struct ListAbove {
+    /// '-', '+', '*', '.' or ')', and 0 when there is none.
+    sign: u8 = 0
+    /// Whether it is a list of the page, and not text that looks like one.
+    listed: bool = false
+    /// The number that a renderer gives its next item.
+    next: u64 = 0
+    /// Where the lines start that hold its last items, if they are text.
+    from: u64 = 0
+    /// How long the prefix of its lines is.
+    depth: u64 = 0
 }
 
 /// The marker of an item that has no text yet. The item's own indentation is `at..to` of the prefix.
@@ -83,6 +101,12 @@ priv struct Writer {
     prefix: std.bytes.Bytes
     levels: u64 = 0
     marker: Marker = Marker {}
+    above: ListAbove = ListAbove {}
+    /// Where the text of the open line starts, how long its prefix is, and whether it stands right below
+    /// other text. DONE once [[end_line]] has seen it.
+    line_at: u64 = DONE
+    line_depth: u64 = 0
+    line_under: bool = false
     hashes: u64 = 0
     /// How many elements that keep to one line are open: headings, cells and inline code.
     flat: u64 = 0
@@ -137,6 +161,8 @@ priv struct Writer {
     text: std.bytes.Bytes
 }
 
+priv const DONE: u64 = std.u64.MAX
+
 /// Lists and quotes deeper than this are written at this depth.
 priv const LEVELS_MAX: u64 = 10
 
@@ -151,9 +177,86 @@ priv const LEVELS_MAX: u64 = 10
     c.gap = g
 }
 
+/// Whether the next text is in another quote than the last, which only a blank line tells apart.
+priv fn apart(c: Writer) -> bool { c.gap == BLANK_LINE && c.low < c.prefix.len() }
+
 priv fn shorten_prefix(mut c: Writer, to: u64) {
     c.prefix.truncate(to)
     c.low = std.num.min(c.low, to)
+}
+
+/// The sign of an item that the line from `s` starts with, as the place where it stands, and the number
+/// before it. DONE when it starts with none.
+priv fn item_at(out: std.bytes.Bytes, s: u64) -> (u64, u64) {
+    let i = s
+    let n: u64 = 0
+    while i < out.len() && i - s < 10 && out.byte(i) >= '0' && out.byte(i) <= '9' { n = n * 10 + (out.byte(i) - '0').to_u64(); i += 1 }
+    if i == out.len() || i - s > 9 { return (DONE, 0) }
+    let b = out.byte(i)
+    let sign = if i > s { b == '.' || b == ')' } else { b == '-' || b == '+' || b == '*' }
+    if sign && (i + 1 == out.len() || is_ws(out.byte(i + 1))) { (i, n) } else { (DONE, 0) }
+}
+
+/// Looks at the line that is finished. Text that would become an item of a list on the page, or be shown
+/// with another number than it has, gets a backslash.
+priv fn end_line(mut c: Writer) {
+    let s = c.line_at
+    c.line_at = DONE
+    if s >= c.out.len() { return }
+    let (at, number) = item_at(c.out, s)
+    let sign: u8 = if at == DONE { 0 } else { c.out.byte(at) }
+    let counts = sign == '.' || sign == ')'
+    let mistaken = sign != 0 && sign == c.above.sign && (c.above.listed || (counts && number != c.above.next))
+    if mistaken {
+        put_before(mut c.out, at, "\\")
+        if c.angle_end > at { c.angle_at += 1; c.angle_end += 1 }
+    }
+    if sign == 0 || mistaken {
+        // Right below an item, it is more text of that.
+        if !c.line_under { c.above = ListAbove {} }
+        return
+    }
+    // Only a list that starts with 1 may begin right below a paragraph.
+    if counts && c.line_under && c.above.sign == 0 && (number != 1 || at + 1 == c.out.len()) { return }
+    let from = if c.line_under && c.above.sign != 0 && !c.above.listed { c.above.from } else { s }
+    c.above = ListAbove { sign, next: number + 1, from, depth: c.line_depth }
+}
+
+/// Puts a backslash into every line from `r.from` that starts like an item of the list `r`.
+priv fn escape_items(mut c: Writer, r: ListAbove) {
+    let rest = std.bytes.Bytes.new()
+    rest.push_bytes(c.out.view_range(r.from, c.out.len()))
+    c.out.truncate(r.from)
+    let s: u64 = 0
+    while s < rest.len() {
+        let (at, _) = item_at(rest, s)
+        let e = std.bytes.find_byte(rest.view_of(), s, rest.len(), '\n')
+        let next = std.num.min(e + 1 + r.depth, rest.len())
+        if at != DONE && rest.byte(at) == r.sign {
+            c.out.push_bytes(rest.view_range(s, at))
+            c.out.push_byte('\\')
+            s = at
+        }
+        c.out.push_bytes(rest.view_range(s, next))
+        s = next
+    }
+}
+
+/// Keeps the item `m` apart from what stands above it, and returns the sign for its number. Text that looks
+/// like an item of its list gets a backslash. A number that does not follow gets another sign than the
+/// one before, which starts a new list, and right below text it needs a blank line for that.
+priv fn sign_for(mut c: Writer, m: Marker) -> u8 {
+    let l = c.lists.len()
+    let sign = if !m.ordered { '-' } else if l > 0 { c.lists[l - 1].sign } else { '.' }
+    let r = c.above
+    let same = r.sign == sign && r.depth == m.at
+    if same && !r.listed { escape_items(mut c, r); c.above = ListAbove {} }
+    if !m.ordered { return sign }
+    if m.number != 1 && c.above.sign == 0 && c.gap == LINE { c.low = m.at; c.gap = BLANK_LINE }
+    if !same || !r.listed || m.number == r.next { return sign }
+    sign = if sign == '.' { ')' } else { '.' }
+    if l > 0 { c.lists[l - 1].sign = sign }
+    sign
 }
 
 /// Writes the closing of a mark that has been opened.
@@ -275,6 +378,13 @@ priv fn open_marks(mut c: Writer, at: u32) {
     }
 }
 
+/// Remembers where a line starts. The list above goes on only in the quote or item that it is in.
+priv fn start_line(mut c: Writer, item: bool) {
+    c.line_at = c.out.len()
+    c.line_depth = c.prefix.len()
+    if item || c.above.depth != c.line_depth { c.above = ListAbove {} }
+}
+
 /// Whether a link or code starts with the text of the node `at`.
 priv fn opens_other(c: Writer, at: u32) -> bool {
     for m in c.marks { if (m.kind == MarkKind.Link || m.kind == MarkKind.Code) && !m.on && !m.spent && at >= m.waits { return true } }
@@ -294,7 +404,10 @@ priv fn ready(mut c: Writer, at: u32) {
     }
     if c.gap >= LINE {
         close_marks(mut c, 0)
+        end_line(mut c)
         let to = c.prefix.len()
+        c.line_under = c.gap == LINE && c.out.len() > 0
+        let sign = if c.marker.on { sign_for(mut c, c.marker) } else { 0u8 }
         if c.out.len() > 0 {
             if c.gap == BLANK_LINE {
                 c.out.push_byte('\n')
@@ -305,19 +418,22 @@ priv fn ready(mut c: Writer, at: u32) {
         if c.marker.on {
             let m = c.marker
             c.out.push_bytes(c.prefix.view_range(0, m.at))
-            if m.ordered { c.out.push_u64(m.number); c.out.push_str(". ") } else { c.out.push_str("- ") }
+            if m.ordered { c.out.push_u64(m.number) }
+            c.out.push_byte(sign)
+            c.out.push_byte(' ')
             c.out.push_bytes(c.prefix.view_range(m.to, to))
+            start_line(mut c, true)
             if m.task > 0 { c.out.push_byte('['); c.out.push_byte(m.task); c.out.push_str("] ") }
             c.marker.on = false
             let l = c.lists.len()
-            if l > 0 { c.lists[l - 1].begun = true }
-        } else { c.out.push_bytes(c.prefix.view_of()) }
+            if l > 0 { c.lists[l - 1].begun = true; c.lists[l - 1].last = m.number }
+        } else { c.out.push_bytes(c.prefix.view_of()); start_line(mut c, false) }
     } else {
         if at == 0 { close_marks(mut c, 0) }
         if c.gap == SPACE {
             let l = last(c.out)
             if l != 0 && l != ' ' && l != '\n' && l != '[' { c.out.push_byte(' ') }
-        } else if c.out.len() == 0 { c.out.push_bytes(c.prefix.view_of()) }
+        } else if c.out.len() == 0 { c.out.push_bytes(c.prefix.view_of()); start_line(mut c, false) }
     }
     c.gap = 0
     if c.hashes > 0 {
@@ -512,7 +628,7 @@ priv fn open_item(mut c: Writer, end: u32) {
     else if list.begun { c.gap = LINE } else { raise(mut c, LINE) }
     let wide = if list.ordered { "${list.next}. ".len() } else { 2 }
     let at = deepen(mut c, "              "[..std.num.min(wide, 14)])
-    if l > 0 && list.ordered { c.lists[l - 1].next = list.next + 1 }
+    if l > 0 { c.lists[l - 1].next = list.next + 1 }
     c.marker = Marker { on: true, ordered: list.ordered, number: list.next, at, to: c.prefix.len() }
     ends(mut c, end, .Item, at)
 }
@@ -612,7 +728,7 @@ priv fn on_element(mut c: Writer, h: [u8], t: Tree, i: u64, chosen: bool, mut at
     if tag == K_LI { open_item(mut c, x.end); return i + 1 }
     if x.what & W_LIST != 0 {
         if c.flat > 0 { raise(mut c, SPACE); return i + 1 }
-        if c.lists.len() == 0 { raise(mut c, BLANK_LINE) } else if !c.marker.on { c.gap = LINE }
+        if c.lists.len() == 0 { raise(mut c, BLANK_LINE) } else if !c.marker.on && !apart(c) { c.gap = LINE }
         c.lists.push(ListState { ordered: tag == K_OL, next: if tag == K_OL { first_number(h, x) } else { 0 } })
         ends(mut c, x.end, .List, 0)
         return i + 1
@@ -870,9 +986,13 @@ priv fn open_link(mut c: Writer, h: [u8], t: Tree, i: u64, at: Attrs) -> u64 {
     let x = t.nodes[i]
     if c.in_code { return i + 1 }
     let href = std.bytes.Bytes.new()
-    let away = push_abs_attr(mut href, c.site, h, at.href, true) && leads_away(c.site, href.view_of())
+    let leads = push_abs_attr(mut href, c.site, h, at.href, true)
     let text = read_link_text(mut c.place, h, t, i)
-    if !away {
+    // Of links to a place on the page, those that lead somewhere are kept. "#" and "#!" are for scripts.
+    if leads && place_on_page(c.site, href.view_of()) is .Some(name) {
+        leads = c.site.same_page && !text.noise && name.len > 0 && !eq(name, "!") && !(c.heading > 0 && is_own_heading(mut c.place, h, t, c.heading, name))
+    }
+    if !leads {
         if text.noise && at.href.on { return x.end.to_u64() }
         return i + 1
     }
@@ -959,13 +1079,26 @@ priv fn end_element(mut c: Writer, h: [u8], t: Tree, x: Live) {
         .Heading => { c.flat -= 1; c.heading = 0; c.hashes = 0; raise(mut c, BLANK_LINE) }
         .List => { c.lists.truncate(c.lists.len() - 1); raise(mut c, BLANK_LINE) }
         .Item => {
+            close_marks(mut c, 0)
+            end_line(mut c)
+            let l = c.lists.len()
+            let list = if l > 0 { c.lists[l - 1] } else { ListState { ordered: false, next: 1, begun: true } }
+            // One without text of its own has given its place to what is in it, or left none.
+            if list.begun && list.last + 1 == list.next { c.above = ListAbove { sign: if list.ordered { list.sign } else { '-' }, listed: true, next: list.last + 1, depth: x.mark } }
             if c.marker.on && c.marker.at == x.mark { c.marker.on = false }
             c.levels -= 1
             shorten_prefix(mut c, std.num.min(x.mark, c.prefix.len()))
-            if c.gap == BLANK_LINE { c.gap = LINE }
+            if c.gap == BLANK_LINE && !apart(c) { c.gap = LINE }
             raise(mut c, LINE)
         }
-        .Quote => { c.levels -= 1; shorten_prefix(mut c, std.num.min(x.mark, c.prefix.len())); raise(mut c, BLANK_LINE) }
+        .Quote => {
+            close_marks(mut c, 0)
+            end_line(mut c)
+            if c.above.depth > x.mark { c.above = ListAbove {} }
+            c.levels -= 1
+            shorten_prefix(mut c, std.num.min(x.mark, c.prefix.len()))
+            raise(mut c, BLANK_LINE)
+        }
         .Pre => end_code(mut c, h, t, x.mark),
         .Table => { c.in_grid = false; raise(mut c, BLANK_LINE) }
         .Row => end_row(mut c),
@@ -1011,5 +1144,6 @@ priv fn write_page(html: str, t: Tree, site: Site, place: Place, picks: Picks) -
         c.live.truncate(c.live.len() - 1)
         end_element(mut c, h, t, x)
     }
+    end_line(mut c)
     c
 }

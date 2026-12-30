@@ -13,6 +13,7 @@ pub struct Args {
     exclude_tags: Vec<str> = []
     headers: Vec<(str, str)> = []
     full: bool = false
+    no_same_page: bool = false
     public_only: bool = false
     allow_private: bool = false
     allowed_hosts: Vec<str> = []
@@ -123,6 +124,7 @@ priv fn Args.plain(mut a: Args, flag: str) -> bool {
     match flag {
         "--markdown" => a.markdown = true,
         "--full-page" | "--full" => a.full = true,
+        "--no-same-page-links" => a.no_same_page = true,
         "--public-only" => a.public_only = true,
         "--allow-private" => a.allow_private = true,
         "--entire-domain" => a.entire_domain = true,
@@ -171,7 +173,7 @@ priv fn long_name(flag: str) -> str {
     }
 }
 
-priv const PAGE_FLAGS: [str; 9] = ["--format", "--markdown", "--full-page", "--include-tags", "--exclude-tags", "--header", "--timeout", "--public-only", "--user-agent"]
+priv const PAGE_FLAGS: [str; 10] = ["--format", "--markdown", "--full-page", "--no-same-page-links", "--include-tags", "--exclude-tags", "--header", "--timeout", "--public-only", "--user-agent"]
 priv const SITE_FLAGS: [str; 11] = ["--limit", "--max-depth", "--entire-domain", "--include", "--exclude", "--no-sitemap", "--delay", "--concurrency", "--out", "--resume", "--ignore-robots"]
 
 priv fn one_of(list: [str], s: str) -> bool {
@@ -205,6 +207,7 @@ pub fn Args.page_options(a: Args) -> api.Fields {
     if (a.markdown || a.out.len() > 0 || formats.len() == 0) && !formats.contains("markdown") { formats.push("markdown") }
     o.texts("formats", formats)
     o.flag("onlyMainContent", !a.full)
+    if a.no_same_page { o.flag("samePageLinks", false) }
     o.number("timeout", a.timeout_ms)
     if a.include_tags.len() > 0 { o.texts("includeTags", a.include_tags) }
     if a.exclude_tags.len() > 0 { o.texts("excludeTags", a.exclude_tags) }
@@ -237,7 +240,7 @@ pub fn Args.site_options(a: Args) -> api.Fields {
 pub fn Args.crawl_terms(a: Args) -> Vec<str> {
     let t: Vec<str> = []
     if a.max_depth is .Some(n) { t.push("--max-depth $n") }
-    for (on, flag) in [(a.entire_domain, "--entire-domain"), (a.ignore_robots, "--ignore-robots"), (a.no_sitemap, "--no-sitemap"), (a.full, "--full-page")] { if on { t.push(flag.clone()) } }
+    for (on, flag) in [(a.entire_domain, "--entire-domain"), (a.ignore_robots, "--ignore-robots"), (a.no_sitemap, "--no-sitemap"), (a.full, "--full-page"), (a.no_same_page, "--no-same-page-links")] { if on { t.push(flag.clone()) } }
     for (flag, values) in [("--include", a.includes.clone()), ("--exclude", a.excludes.clone()), ("--include-tags", a.include_tags.clone()), ("--exclude-tags", a.exclude_tags.clone())] { for v in values { t.push("$flag $v") } }
     t.sort()
     t.dedup()

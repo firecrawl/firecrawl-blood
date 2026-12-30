@@ -164,7 +164,7 @@ priv fn has(list: [str], name: str) -> bool {
 priv fn harmless(name: str, v: std.json.Value) -> bool {
     if v.is_null() { return true }
     if name == "fastMode" || name == "blockAds" || name == "maxAge" || name == "storeInCache" { return true }
-    if name == "removeBase64Images" { return v.as_bool() ?? false }
+    if name == "removeBase64Images" || name == "samePageLinks" { return v.as_bool() ?? false }
     if name == "waitFor" || name == "minAge" { return (v.as_f64() ?? 1.0) == 0.0 }
     if name == "proxy" || name == "timeoutBehavior" { let s = v.as_str() ?? ""; return s == "auto" || s == "basic" || s == "fail" }
     if name == "parsers" { return v.is_array() && v.len() > 0 }
@@ -186,6 +186,7 @@ priv fn scrape_spec(v: std.json.Value, support: Support, own: [str]) -> ScrapeSp
         if !support.options.contains(name) { ignored.push(clip(name)); continue }
         if name == "includeTags" { s.include_tags = texts(v, name)? }
         else if name == "excludeTags" { s.exclude_tags = texts(v, name)? }
+        else if name == "samePageLinks" { s.same_page_links = flag(v, name, true)? }
         else if name == "waitFor" { s.wait_for_ms = number(v, name, 0)? }
         else if name == "headers" { s.headers = read_headers(values[i])? }
         else { s.other.push((keys[i].clone(), values[i].encode())) }

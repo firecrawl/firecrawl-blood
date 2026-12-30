@@ -20,7 +20,7 @@ TEXT = ["word", "Hello there", "a|b", "`", "```", "~~~", "*", "**", "_", "[", "]
     "Accept all cookies", "enable javascript", "Verify you are human", "captcha", "long " * 40, "x" * 300]
 CHARSETS = ["utf-8", "UTF-8", "iso-8859-1", "shift_jis", "euc-jp", "gb2312", "big5", "euc-kr", "utf-16", "utf-16be", "iso-2022-jp", "windows-1251", "koi8-r", "x", ""]
 SELECTORS = ["main", ".x", "#a", "div > p", "a[href^='/']", "li:nth-child(2n+1)", "*", "p:not(.x)", "h1, h2", "[class~=nav]"]
-OPTIONS = """url urls formats onlyMainContent includeTags excludeTags headers waitFor timeout mobile skipTlsVerification location blockAds proxy maxAge minAge parsers actions storeInCache removeBase64Images jsonOptions
+OPTIONS = """url urls formats onlyMainContent includeTags excludeTags samePageLinks headers waitFor timeout mobile skipTlsVerification location blockAds proxy maxAge minAge parsers actions storeInCache removeBase64Images jsonOptions
 limit maxDiscoveryDepth maxConcurrency includePaths excludePaths delay sitemap allowSubdomains allowExternalLinks crawlEntireDomain ignoreQueryParameters regexOnFullURL scrapeOptions webhook prompt search ignoreInvalidURLs
 query sources categories scrape_options arguments alexandria provider capability options name cursor id maxResults""".split()
 WORTHS = ["markdown", "html", "links", "rawHtml", "json", "screenshot", "file", "skip", "include", "only", "(", "[a-", "(a+)+$", "^/p/.*", "\\\\", "(?=x)", "\\p{L}", "x{99999}", "169.254.0.1", "http://169.254.169.254/", "%", "%zz", "%31%30", "\ud800"]

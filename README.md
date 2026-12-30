@@ -45,7 +45,7 @@ This compares two implementations, not two languages. `fcb` doesn't render JavaS
 
 Blood is pre-alpha and its TLS stack is unaudited. Use public pages only. **Firecrawl Cloud is on by default** for web search, Alexandria data providers, and retries on blocked pages or scanned PDFs (private/local addresses are never sent; set `FIRECRAWL_CLOUD=off` to keep everything on this machine). `scrape` and `serve` may send the full URL to Firecrawl Cloud on retry. Read the [safety notes](GUIDE.md#safety) before using it.
 
-Download the file for your platform and `SHA256SUMS` from [the v0.5.0 release](https://github.com/kllymx/firecrawl-blood/releases/tag/v0.5.0). [What changed](CHANGELOG.md). No Blood compiler or API key is needed to start scraping or searching.
+Download the file for your platform and `SHA256SUMS` from [the v0.6.0 release](https://github.com/kllymx/firecrawl-blood/releases/tag/v0.6.0). [What changed](CHANGELOG.md). No Blood compiler or API key is needed to start scraping or searching.
 
 | Platform | File | Needs |
 |---|---|---|
@@ -83,7 +83,7 @@ Try the command from the video:
 ./fcb scrape https://blood-lang.org --markdown
 ```
 
-You should see `fcb 0.5.0` followed by the Blood homepage as Markdown. The executable stays in this directory and does not replace `firecrawl-local`.
+You should see `fcb 0.6.0` followed by the Blood homepage as Markdown. The executable stays in this directory and does not replace `firecrawl-local`.
 
 There is no Windows or Intel Mac download. fcb does [build and run on Windows](GUIDE.md#windows), on x64 and ARM64.
 

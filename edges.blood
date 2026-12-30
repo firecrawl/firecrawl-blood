@@ -15,18 +15,26 @@ namespace fcb
 priv const ENOUGH: u64 = 500
 
 /// Counts a markdown block's visible characters, characters inside link text, and links, as far as
-/// they matter: code is never dropped, and neither is what has this much text outside links.
-priv fn measure(m: [u8], mut b: Block) {
+/// they matter: code is never dropped, and neither is what has this much text outside links. A link
+/// that starts with `page` stays on the page, so it counts as text: a table of contents is no menu.
+priv fn measure(m: [u8], page: [u8], mut b: Block) {
     if b.code { return }
     let i = b.s
     let depth: u64 = 0
+    // The characters inside link text before the open link.
+    let before: u64 = 0
     let line_start = true
     while i < b.e {
         let ch = m[i]
         if ch == '\n' { line_start = true; i += 1; continue }
         if line_start && (ch == '-' || ch == '>') && i + 1 < b.e && m[i + 1] == ' ' { i += 2; line_start = false; continue }
         line_start = false
-        if ch == '[' { depth += 1; i += 1; continue }
+        if ch == '[' {
+            if depth == 0 { before = b.link_text }
+            depth += 1
+            i += 1
+            continue
+        }
         if ch == ']' && depth > 0 {
             depth -= 1
             if i + 1 < b.e && m[i + 1] == '(' {
@@ -37,7 +45,7 @@ priv fn measure(m: [u8], mut b: Block) {
                     if m[j] == ')' { par -= 1; if par == 0 { break } }
                     j += 1
                 }
-                if depth == 0 { b.links += 1 }
+                if depth == 0 { if page.len > 0 && std.bytes.starts_with(m[(i + 2)..b.e], page) { b.link_text = before } else { b.links += 1 } }
                 i = j + 1
                 continue
             }
@@ -91,21 +99,22 @@ priv fn split_blocks(m: [u8]) -> Vec<Block> {
 /// Local's strip_edge_link_blocks on markdown: before the first and after the last paragraph of
 /// prose, drop short blocks that are nearly all short links, and a closing copyright line. A
 /// block introduced by a subheading stays, and pages without real prose are left alone. Only the
-/// blocks at the edges are measured on a page with enough prose.
-priv fn strip_edges(move md: std.bytes.Bytes) -> std.bytes.Bytes {
+/// blocks at the edges are measured on a page with enough prose. Links to a place on the page start
+/// with `page`.
+priv fn strip_edges(move md: std.bytes.Bytes, page: [u8]) -> std.bytes.Bytes {
     let m = md.view_of()
     let bs = split_blocks(m)
     let n = bs.len()
     let first: u64 = 0
     while first < n {
-        measure(m, mut bs[first])
+        measure(m, page, mut bs[first])
         if bs[first].prose { break }
         first += 1
     }
     if first >= n { return md }
     let tail = n - 1
     while tail > first {
-        measure(m, mut bs[tail])
+        measure(m, page, mut bs[tail])
         if bs[tail].prose { break }
         tail -= 1
     }
@@ -113,7 +122,7 @@ priv fn strip_edges(move md: std.bytes.Bytes) -> std.bytes.Bytes {
     let chars = bs[first].visible - bs[first].link_text + bs[tail].visible - bs[tail].link_text
     let x = first + 1
     while x < tail && chars < ENOUGH {
-        measure(m, mut bs[x])
+        measure(m, page, mut bs[x])
         if bs[x].prose { chars += bs[x].visible - bs[x].link_text }
         x += 1
     }
@@ -153,5 +162,5 @@ priv fn strip_edges(move md: std.bytes.Bytes) -> std.bytes.Bytes {
 priv fn strip_edge_link_blocks(md: str) -> str {
     let b = std.bytes.Bytes.with_capacity(md.len())
     b.push_str(md)
-    text_of(strip_edges(move b))
+    text_of(strip_edges(move b, []))
 }

@@ -1,7 +1,7 @@
 /// Office documents as Markdown and metadata, from their bytes alone.
 Package {
     name: "fcb.office"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     deps: [
         Dep { name: "fcb.doc", source: .Path { path: "../doc" }, caps: [] }

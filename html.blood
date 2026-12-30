@@ -264,6 +264,8 @@ priv fn raw_end(h: [u8], t: u64, len: u64, from: u64) -> u64 {
 pub struct Conversion {
     pub main_only: bool = true
     pub links: LinkUse = .None
+    /// Whether links to a place on the same page are kept in the Markdown. Without, their text is.
+    pub same_page_links: bool = true
     /// Whether the cleaned HTML is wanted too.
     pub html: bool = false
     /// The only elements to take, and those to leave out in any case.
@@ -289,6 +291,7 @@ pub fn convert(html: str, base: str, how: Conversion) -> Page {
     let h: [u8] = html
     let t = read_page(html, false)
     let site = page_site(h, t, base)
+    site.same_page = how.same_page_links
     let picks = picks_of(h, t, how)
     let w = write_main(html, t, site, how.main_only, picks)
     let title = title_of(h, t)
@@ -319,7 +322,13 @@ pub fn convert(html: str, base: str, how: Conversion) -> Page {
         page.cut = page.cut || cut
     }
     let md = w.out
-    if main_only && picks.include.len() == 0 { md = strip_edges(move md) }
+    if main_only && picks.include.len() == 0 {
+        let here = std.bytes.Bytes.new()
+        let own: [u8] = site.base
+        push_dest(mut here, own[..site.page])
+        here.push_byte('#')
+        md = strip_edges(move md, here.view_of())
+    }
     page.markdown = text_of(move md)
     page
 }

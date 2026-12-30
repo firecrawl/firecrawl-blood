@@ -1,6 +1,6 @@
 namespace fcb.api
 
-priv fn config() -> Config { Config { version: "0.5.0", seed: [7u8; 32] } }
+priv fn config() -> Config { Config { version: "0.6.0", seed: [7u8; 32] } }
 
 priv fn post(path: str, body: str) -> Request { Request { method: "POST", path: path.clone(), body: body.clone(), host: "localhost:3002" } }
 
@@ -27,7 +27,7 @@ priv fn spec_of(options: str) -> ScrapeSpec fails { Fault } {
 }
 
 test "routes" {
-    assert outcome(Request { path: "/health" }) == "200 {\"status\":\"ok\",\"engine\":\"fcb\",\"version\":\"0.5.0\"}"
+    assert outcome(Request { path: "/health" }) == "200 {\"status\":\"ok\",\"engine\":\"fcb\",\"version\":\"0.6.0\"}"
     assert outcome(post("/v2/scrape", "{\"url\":\"example.com\"}")) == "scrape https://example.com/ markdown, 0"
     assert outcome(post("/v1/scrape/", "{\"url\":\" http://example.com/a b \"}")) == "scrape http://example.com/a%20b markdown, 0"
     assert outcome(post("/v2/map", "{\"url\":\"example.com\",\"search\":\"docs\"}")) == "map docs"
@@ -121,4 +121,20 @@ test "options the host supports are read" {
     assert s.other.len() == 1 && s.other[0].0 == "mobile" && s.other[0].1 == "true"
     assert s.headers.len() == 1 && s.headers[0].0 == "X-A" && s.headers[0].1 == "1"
     assert s.include_tags == ["article"] && s.exclude_tags == [".ad"]
+}
+
+test "samePageLinks is read by a host that has it, and named by one that does not" {
+    let has_it = Support { options: ["samePageLinks"] }
+    for (options, kept) in [("{}", true), ("{\"samePageLinks\":null}", true), ("{\"samePageLinks\":true}", true), ("{\"samePageLinks\":false}", false)] {
+        let v = std.json.Value.parse(options)?
+        let s = scrape_spec(v, has_it, SCRAPE_OWN)?
+        assert s.same_page_links == kept && s.warnings.len() == 0 && s.other.len() == 0
+        let without = scrape_spec(v, Support {}, SCRAPE_OWN)?
+        assert without.same_page_links && (without.warnings.len() == 0) == kept
+    }
+    for value in ["\"no\"", "0", "[]"] {
+        let wrong = std.json.Value.parse("{\"samePageLinks\":$value}")?
+        let why = try { let _ = scrape_spec(wrong, has_it, SCRAPE_OWN)?; "" } catch { Fault { error, .. } => error }
+        assert why == "'samePageLinks' must be true or false."
+    }
 }

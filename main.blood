@@ -5,8 +5,8 @@ priv const HELP: str = "fcb ${VERSION}: Firecrawl Local's scrape, crawl and map,
 
 usage:
   fcb scrape <url>... [--format markdown,html,rawHtml,links] [--markdown] [--full-page]
-                  [--include-tags TAGS] [--exclude-tags TAGS] [--header 'Name: value']...
-                  [--timeout MS] [--concurrency 16]
+                  [--include-tags TAGS] [--exclude-tags TAGS] [--no-same-page-links]
+                  [--header 'Name: value']... [--timeout MS] [--concurrency 16]
   fcb crawl <url> [--limit N] [--max-depth N] [--entire-domain] [--include REGEX]...
                   [--exclude REGEX]... [--no-sitemap] [--delay SECONDS] [--concurrency N]
                   [--out DIR [--resume]] [--ignore-robots] and the page options of scrape
@@ -233,13 +233,14 @@ priv fn print_crawl(res: CrawlOutcome, secs: str) needs { std.sys.Stdio } {
     say("]}\n")
 }
 
-/// `fcb file <path> <base-url> [--full-page] [--repeat N]`: converts a saved page, for benchmarks.
+/// `fcb file <path> <base-url> [--full-page] [--no-same-page-links] [--repeat N]`: converts a saved page, for benchmarks.
 priv fn cmd_file(a: Args) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     if a.targets.len() < 2 { say(HELP); return 2 }
     let bytes = std.sys.Fs.read(a.targets[0]) catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("cannot read ${a.targets[0]}"); return 1 } }
     let html = std.text.from_utf8_lossy(bytes.view_of())
     let md = ""
-    for _ in 0..a.repeat { md = to_markdown(html, a.targets[1], !a.full).markdown }
+    let how = Conversion { main_only: !a.full, links: .Follow, same_page_links: !a.no_same_page }
+    for _ in 0..a.repeat { md = convert(html, a.targets[1], how).markdown }
     say(md)
     say("\n")
     0

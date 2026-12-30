@@ -7,6 +7,10 @@ priv struct Site {
     origin: str = ""
     /// The address up to its last slash.
     dir: str = ""
+    /// How long the address is without its fragment.
+    page: u64 = 0
+    /// Whether links to a place on the page are kept.
+    same_page: bool = true
 }
 
 /// Whether every byte of `v[from..]` survives URL serialisation unchanged and no segment starts
@@ -60,7 +64,7 @@ priv fn push_abs(mut out: std.bytes.Bytes, c: Site, raw: [u8], contact: bool) ->
         } else if v[0] == '#' {
             if is_plain_url(v, 0) {
                 let b: [u8] = c.base
-                out.push_bytes(b[..std.bytes.find_byte(b, 0, b.len, '#')])
+                out.push_bytes(b[..c.page])
                 out.push_bytes(v)
                 return true
             }
@@ -124,19 +128,51 @@ priv fn settle(mut out: std.bytes.Bytes) {
 
 /// The site of a page at `u`.
 priv fn site_of(u: str) -> Site {
-    let p = std.url.parse(u) catch { std.Malformed { .. } => return Site { base: u.clone() } }
-    if !(u.starts_with("https://") || u.starts_with("http://")) { return Site { base: u.clone() } }
+    let page = u.find("#") ?? u.len()
+    let p = std.url.parse(u) catch { std.Malformed { .. } => return Site { base: u.clone(), page } }
+    if !(u.starts_with("https://") || u.starts_with("http://")) { return Site { base: u.clone(), page } }
     let base = p.href()
     let b: [u8] = base
     let i = std.bytes.find_byte2(b, 0, b.len, '?', '#')
     while i > 0 && b[i - 1] != '/' { i -= 1 }
-    Site { origin: p.origin(), dir: if i > 8 { base[..i].clone() } else { "" }, base }
+    Site { origin: p.origin(), dir: if i > 8 { base[..i].clone() } else { "" }, page: std.bytes.find_byte(b, 0, b.len, '#'), base }
 }
 
-/// Whether the address `href` leads off the page. A link that does not keeps only its text.
-priv fn leads_away(c: Site, href: [u8]) -> bool {
+/// The fragment of the address `href` when that is a place on the page.
+priv fn place_on_page(c: Site, href: [u8]) -> Option<[u8]> {
     let base: [u8] = c.base
-    href.len > 0 && !(href.len > base.len && std.bytes.starts_with(href, base) && href[base.len] == '#')
+    if href.len > c.page && href[c.page] == '#' && std.bytes.starts_with(href, base[..c.page]) { .Some(href[(c.page + 1)..]) } else { .None }
+}
+
+/// Whether the place `name` is the heading `i` itself: it is in there, or nothing with text stands
+/// between the two, as with a section and the heading that opens it.
+priv fn is_own_heading(mut c: Place, h: [u8], t: Tree, i: u64, name: [u8]) -> bool {
+    let want = ""
+    std.enc.push_percent_decode_lossy(mut want, std.text.from_utf8_lossy(name))
+    let j = i
+    while j < t.nodes[i].end.to_u64() && c.peek > 0 {
+        if is_named(mut c, h, t.nodes[j], want) { return true }
+        j += 1
+    }
+    j = i
+    while j > 1 && c.peek > 0 {
+        j -= 1
+        let x = t.nodes[j]
+        if x.tag == 0 && t.nodes[x.parent.to_u64()].what & W_SKIP == 0 && std.bytes.trim_ascii(h[x.at.to_u64()..x.after.to_u64()]).len > 0 { return false }
+        if is_named(mut c, h, x, want) { return true }
+    }
+    false
+}
+
+/// Whether links lead to the element `x` by `name`. Takes what it reads from what `c` may look through.
+priv fn is_named(mut c: Place, h: [u8], x: Node, name: str) -> bool {
+    c.peek -= std.num.min(c.peek, (x.after - x.at).to_u64() + 1)
+    if x.tag == 0 { return false }
+    let id = node_attr(h, x, K_ID)
+    if id.on && value(h, id) == name { return true }
+    if x.tag != K_A { return false }
+    let old = node_attr(h, x, K_NAME)
+    old.on && value(h, old) == name
 }
 
 /// The links of a page in their order, wherever they are on it.
