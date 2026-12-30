@@ -297,7 +297,7 @@ priv fn api_config() -> api.Config needs { std.sys.Random } {
     let seed: [u8; 32] = [0u8; 32]
     let b = std.sys.Random.bytes(32) catch { std.os.Errno { .. } => [] }
     for i in 0..b.len() { seed[i] = b[i] }
-    api.Config { version: VERSION, seed, support: api.Support { formats: ["markdown", "html", "rawHtml", "links", "rawBase64"] } }
+    api.Config { version: VERSION, seed, support: api.Support { formats: ["markdown", "html", "rawHtml", "links", "rawBase64"], options: ["headers", "includeTags", "excludeTags", "samePageLinks"] } }
 }
 
 priv fn serve_api(o: ServeCfg) needs { Converter, Web, Uplink, http.HostLookup, std.sys.Env, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { ServeError } {

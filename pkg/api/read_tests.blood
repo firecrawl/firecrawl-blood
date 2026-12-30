@@ -122,3 +122,19 @@ test "options the host supports are read" {
     assert s.headers.len() == 1 && s.headers[0].0 == "X-A" && s.headers[0].1 == "1"
     assert s.include_tags == ["article"] && s.exclude_tags == [".ad"]
 }
+
+test "samePageLinks is read by a host that has it, and named by one that does not" {
+    let has_it = Support { options: ["samePageLinks"] }
+    for (options, kept) in [("{}", true), ("{\"samePageLinks\":null}", true), ("{\"samePageLinks\":true}", true), ("{\"samePageLinks\":false}", false)] {
+        let v = std.json.Value.parse(options)?
+        let s = scrape_spec(v, has_it, SCRAPE_OWN)?
+        assert s.same_page_links == kept && s.warnings.len() == 0 && s.other.len() == 0
+        let without = scrape_spec(v, Support {}, SCRAPE_OWN)?
+        assert without.same_page_links && (without.warnings.len() == 0) == kept
+    }
+    for value in ["\"no\"", "0", "[]"] {
+        let wrong = std.json.Value.parse("{\"samePageLinks\":$value}")?
+        let why = try { let _ = scrape_spec(wrong, has_it, SCRAPE_OWN)?; "" } catch { Fault { error, .. } => error }
+        assert why == "'samePageLinks' must be true or false."
+    }
+}

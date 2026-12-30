@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Lists and links in the Markdown are closer to the page. [@lucasmariano003-wq](https://github.com/lucasmariano003-wq) reported both problems, each with a small page that shows it. Thank you!
+
+**Added**
+
+- `--no-same-page-links`, and `"samePageLinks": false` in the API, leave links to places on the same page out of the Markdown and keep their text.
+
+**Changed**
+
+- Links to a place on the same page, such as footnotes, citations and tables of contents, stay links, with their whole address. Firecrawl Local and Firecrawl's API keep them too. Before, only their text was left. Links that lead nowhere (`#`) and headings that link to themselves are still text. Most pages stay as they were, and those with many such links get longer. ([#27](https://github.com/kllymx/firecrawl-blood/issues/27) by [@lucasmariano003-wq](https://github.com/lucasmariano003-wq))
+
 **Fixed**
 
 - A paragraph that starts with a number, such as `7. A separate note.`, no longer becomes the next item of the list above it. The same goes for the list below it, for paragraphs that start with a dash, and inside items and quotes. ([#26](https://github.com/kllymx/firecrawl-blood/issues/26) by [@lucasmariano003-wq](https://github.com/lucasmariano003-wq))

@@ -158,7 +158,7 @@ test "images take the address that a script or the browser would load" {
 test "powers and indices are not run together with what they stand behind" {
     assert main_md("2<sup>30</sup> bytes, H<sub>2</sub>O, x<sup>n+1</sup>, x<sup>a+b</sup>, 10<sup>-3</sup>") == "2³⁰ bytes, H₂O, xⁿ⁺¹, xᵃ⁺ᵇ, 10⁻³"
     assert main_md("the 4<sup>th</sup>, XIV<sup>e</sup>") == "the 4th, XIVe"
-    assert main_md("text<sup><a href='#n'>[1]</a></sup>") == "text[1]"
+    assert main_md("text<sup><a href='#n'>[1]</a></sup>") == "text[[1]](https://e.com/d/#n)"
 }
 
 test "formulas are written as TeX" {

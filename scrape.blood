@@ -257,6 +257,7 @@ priv fn conversion_of(spec: api.ScrapeSpec, want_links: bool) -> Conversion fail
     Conversion {
         main_only: spec.only_main_content,
         links: if spec.wants("links") { .List } else if want_links { .Follow } else { .None },
+        same_page_links: spec.same_page_links,
         html: spec.wants("html"),
         include: read_selectors(spec.include_tags)?,
         exclude: read_selectors(spec.exclude_tags)?,

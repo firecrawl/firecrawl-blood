@@ -33,7 +33,8 @@ pub struct Fault {
 pub struct Support {
     /// By the API's names: "markdown", "html", "rawHtml", "links", "screenshot"...
     pub formats: Vec<str> = ["markdown", "html", "rawHtml", "links"]
-    /// Scrape options that work: "headers", "includeTags", "excludeTags", "waitFor", "actions", "mobile"...
+    /// Scrape options that work: "headers", "includeTags", "excludeTags", "samePageLinks", "waitFor",
+    /// "actions", "mobile"...
     pub options: Vec<str> = ["headers", "includeTags", "excludeTags"]
 }
 
@@ -51,6 +52,8 @@ pub struct ScrapeSpec {
     pub only_main_content: bool = true
     pub include_tags: Vec<str> = []
     pub exclude_tags: Vec<str> = []
+    /// Whether links to a place on the same page are kept. This one is not in Firecrawl's API.
+    pub same_page_links: bool = true
     /// Sent to the site with the request.
     pub headers: Vec<(str, str)> = []
     pub timeout_ms: u64 = 30_000

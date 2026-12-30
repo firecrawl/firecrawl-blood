@@ -26,10 +26,10 @@ test "links to follow and images are http or https only" {
 test "the first base counts, and one that is not http or https changes nothing" {
     let rest = "<main><a href='x'>a</a> <a href='#f'>b</a> <img src='i.png' alt='c'></main>"
     for href in ["JavaScript:alert(1)//", "DATA:text/html,x", "ftp://f.com/d/"] {
-        assert to_markdown("<base href='$href'>$rest", "https://e.com/d/", true).markdown == "[a](https://e.com/d/x) b ![c](https://e.com/d/i.png)"
+        assert to_markdown("<base href='$href'>$rest", "https://e.com/d/", true).markdown == "[a](https://e.com/d/x) [b](https://e.com/d/#f) ![c](https://e.com/d/i.png)"
     }
     let two = "<base target='_top'><base href='https://one.org/'><base href='https://two.org/'>$rest"
-    assert to_markdown(two, "https://e.com/d/", true).markdown == "[a](https://one.org/x) b ![c](https://one.org/i.png)"
+    assert to_markdown(two, "https://e.com/d/", true).markdown == "[a](https://one.org/x) [b](https://one.org/#f) ![c](https://one.org/i.png)"
 }
 
 test "a link's address cannot end the link early" {
@@ -54,7 +54,51 @@ test "a link's text cannot end the link early or make it an image" {
     assert link_md("Wow!<a href='/x'>a</a>") == "Wow\\![a](https://e.com/x)"
     // Harmless brackets are left alone, and so is text whose link is dropped.
     assert link_md("<a href='/x'>Talk [video]</a>") == "[Talk [video]](https://e.com/x)"
-    for href in ["#n", "javascript:x"] { assert link_md("x!<a href='$href'><i>[</i>2<i>]</i></a>") == "x![2]" }
+    for href in ["#", "javascript:x"] { assert link_md("x!<a href='$href'><i>[</i>2<i>]</i></a>") == "x![2]" }
+}
+
+/// The Markdown of a page with `html` in it, whose address is `at`.
+priv fn page_md(html: str, at: str, same_page_links: bool) -> str { convert("<main>$html</main>", at, Conversion { same_page_links }).markdown }
+
+test "a link to a place on the page is kept, with the whole address" {
+    // The page of issue 27.
+    let notes = "<p>See <a href='#note7'>note seven</a> below.</p><p id='note7'>A separate note.</p>"
+    assert page_md(notes, "https://e.com/a", true) == "See [note seven](https://e.com/a#note7) below.\n\nA separate note."
+    assert page_md(notes, "https://e.com/a?b=c#old", true) == "See [note seven](https://e.com/a?b=c#note7) below.\n\nA separate note."
+    assert page_md(notes, "https://e.com/a_(b)", true) == "See [note seven](https://e.com/a_%28b%29#note7) below.\n\nA separate note."
+    assert link_md("text<sup><a href='#fn1' id='r1'>1</a></sup> <a href='#gone'>gone</a> <a href='/d/#x'>x</a>") == "text[1](https://e.com/d/#fn1) [gone](https://e.com/d/#gone) [x](https://e.com/d/#x)"
+    assert link_md("<a href='#r1'>\u{21a9}</a>") == "[\u{21a9}](https://e.com/d/#r1)"
+    assert link_md("<a href='#/about'>a route</a>") == "[a route](https://e.com/d/#/about)"
+}
+
+test "links to places on the page can be left out" {
+    for at in ["https://e.com/a", "https://e.com/a#old"] {
+        assert page_md("<p><a href='#n'>a</a> <a href='/a#n'>b</a> <a href='/a?x#n'>c</a> <a href='/b#n'>d</a></p>", at, false) == "a b [c](https://e.com/a?x#n) [d](https://e.com/b#n)"
+    }
+}
+
+test "a link to a place on the page that leads nowhere keeps only its text" {
+    for href in ["#", "#!", "/d/#", " # "] { assert link_md("a <a href='$href'>b</a> c") == "a b c" }
+    for sign in ["#", "\u{b6}", "\u{1f517}", ""] { assert link_md("a <a href='#n'>$sign</a> c") == "a c" }
+    assert link_md("a <a href='#main'>Skip to content</a> c") == "a c"
+}
+
+test "a heading does not link to itself" {
+    let own = ["<h2 id='a'><a href='#a'>T</a></h2>", "<h2><a href='#a' id='a'>T</a></h2>", "<h2><a name='a'></a><a href='#a'>T</a></h2>", "<h2><a href='#a'>T</a><span id='a'></span></h2>",
+        "<section id='a'><h2><a href='#a'>T</a></h2></section>", "<div id='a'><div><h2><a href='#a'>T</a></h2></div></div>", "<a name='a'></a> <h2><a href='#a'>T</a></h2>",
+        "<h2 id='&auml; b'><a href='#%C3%A4%20b'>T</a></h2>", "<h2 id='\u{e4}'><a href='#\u{e4}'>T</a></h2>"]
+    for html in own { assert page_md(html, "https://e.com/d/", true) == "## T" }
+    let other = ["<h2 id='b'><a href='#a'>T</a></h2>", "<h2><a href='#a'>T</a></h2><p id='a'></p>", "<h2><a href='#a'>T</a><img id='A' alt=''></h2>"]
+    for html in other { assert page_md(html, "https://e.com/d/", true) == "## [T](https://e.com/d/#a)" }
+    assert page_md("<section id='a'><p>x</p><h2>T <a href='#a'>up</a></h2></section>", "https://e.com/d/", true) == "x\n\n## T [up](https://e.com/d/#a)"
+}
+
+test "a table of contents at the top of a page is no menu" {
+    let text = "<p>${"Many words of text. ".repeat(40)}</p>"
+    let toc = "<ul><li><a href='#a'>One</a></li><li><a href='#b'>Two</a></li><li><a href='#c'>Three</a></li></ul>"
+    assert page_md("$toc$text$text", "https://e.com/d_(e)/", true).starts_with("- [One](https://e.com/d_%28e%29/#a)\n- [Two]")
+    assert page_md("$toc$text$text", "https://e.com/d/", false).starts_with("- One\n- Two\n- Three\n\nMany words")
+    assert page_md("${toc.replace("#", "/")}$text$text", "https://e.com/d/", true).starts_with("Many words")
 }
 
 test "an image's alt text cannot end the image early" {

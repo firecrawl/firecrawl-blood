@@ -30,7 +30,7 @@ Start with public URLs. Set `FIRECRAWL_CLOUD=off` if you want to keep everything
 
 `fcb help` lists every flag. Sites see a browser's User-Agent that ends in `FirecrawlBlood/0.5.0`; `--user-agent` or `FIRECRAWL_LOCAL_USER_AGENT` sets another. A flag that does nothing for a command gets a warning. `--browser` is there so that Local's command lines work; `always` gets a warning too, since fcb has no browser. fcb exits with 0 when all went well, 1 when something failed and 2 when the command line makes no sense.
 
-**Pages.** By default a scrape leaves out navigation, headers, footers, cookie banners and the like. `--full-page` keeps them. `--include-tags` and `--exclude-tags` take CSS selectors: the first keeps only what they match, the second drops it. `html` is the cleaned page, `rawHtml` the page as it came, and `rawBase64` its bytes, for files of any type. The metadata has the title, description, language, icon, author, canonical address, headings, JSON-LD and every meta tag of the page, under Firecrawl's names.
+**Pages.** By default a scrape leaves out navigation, headers, footers, cookie banners and the like. `--full-page` keeps them. `--include-tags` and `--exclude-tags` take CSS selectors: the first keeps only what they match, the second drops it. `html` is the cleaned page, `rawHtml` the page as it came, and `rawBase64` its bytes, for files of any type. Links to a place on the same page, such as footnotes and tables of contents, keep their whole address. `--no-same-page-links` leaves their text only, which makes shorter Markdown. The metadata has the title, description, language, icon, author, canonical address, headings, JSON-LD and every meta tag of the page, under Firecrawl's names.
 
 **PDFs** come back as Markdown with their headings, lists, tables, links and columns in reading order. fcb has no OCR, so it can't read a scan. When no page has text, `scrape` and `serve` ask [Firecrawl Cloud](#firecrawl-cloud) for the file, unless the Cloud is off or the address is private. Local doesn't do that. If the Cloud can't read it either, you get empty Markdown and a warning. When only some pages are scans, the rest is read here, nothing is sent, and the warning says which text is missing. A PDF that opens without a password is read, whatever its owner has locked.
 
@@ -73,6 +73,8 @@ print(len(fc.crawl("https://docs.firecrawl.dev/", limit=20).data))
 | Everything else under `/v2` | Goes to [Firecrawl Cloud](#firecrawl-cloud), or answers 501 when that is off |
 
 Jobs live in memory, for an hour after they were last asked about, and end with the server. Up to 32 requests are worked on at once.
+
+`"samePageLinks": false` in a scrape, or in the `scrapeOptions` of a crawl, does what `--no-same-page-links` does. Firecrawl's API doesn't have this option, so a page that comes from the Cloud keeps those links.
 
 Errors are `{"success":false,"code":"...","error":"..."}` with Firecrawl Local's codes. What fcb can't do is never ignored in silence: `waitFor`, `actions`, `mobile`, screenshots, `json`, `summary` and other options and formats it doesn't know are named in `warning`. A crawl's `delay` is in seconds, as in Firecrawl's API, from 0 to 60.
 

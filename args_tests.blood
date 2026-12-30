@@ -47,6 +47,17 @@ test "--no-sitemap is for crawl and map" {
     assert parse_args(["scrape", "https://e.com/", "--no-sitemap"]).idle_flags() == ["--no-sitemap"]
 }
 
+test "--no-same-page-links is for pages" {
+    for cmd in ["scrape", "crawl"] {
+        let a = parse_args([cmd.clone(), "https://e.com/", "--no-same-page-links"])
+        assert a.bad == "" && a.idle_flags() == []
+        assert a.page_options().object().contains("\"samePageLinks\":false")
+        assert !parse_args([cmd.clone(), "https://e.com/"]).page_options().object().contains("samePageLinks")
+    }
+    assert parse_args(["map", "https://e.com/", "--no-same-page-links"]).idle_flags() == ["--no-same-page-links"]
+    assert parse_args(["crawl", "https://e.com/", "--no-same-page-links"]).crawl_terms() == ["--no-same-page-links"]
+}
+
 test "--resume goes with crawl --out" {
     let a = parse_args(["crawl", "https://e.com/", "--out", "x", "--resume"])
     assert a.resume && a.bad == "" && a.idle_flags() == []

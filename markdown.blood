@@ -986,9 +986,13 @@ priv fn open_link(mut c: Writer, h: [u8], t: Tree, i: u64, at: Attrs) -> u64 {
     let x = t.nodes[i]
     if c.in_code { return i + 1 }
     let href = std.bytes.Bytes.new()
-    let away = push_abs_attr(mut href, c.site, h, at.href, true) && leads_away(c.site, href.view_of())
+    let leads = push_abs_attr(mut href, c.site, h, at.href, true)
     let text = read_link_text(mut c.place, h, t, i)
-    if !away {
+    // Of links to a place on the page, those that lead somewhere are kept. "#" and "#!" are for scripts.
+    if leads && place_on_page(c.site, href.view_of()) is .Some(name) {
+        leads = c.site.same_page && !text.noise && name.len > 0 && !eq(name, "!") && !(c.heading > 0 && is_own_heading(mut c.place, h, t, c.heading, name))
+    }
+    if !leads {
         if text.noise && at.href.on { return x.end.to_u64() }
         return i + 1
     }
