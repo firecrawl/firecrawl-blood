@@ -1,7 +1,7 @@
 /// Development tools for fcb.office: a command line and a fuzzer.
 Package {
     name: "fcb.officetool"
-    version: "0.5.0"
+    version: "0.6.0"
     entry: "fcb.officetool.main"
     caps: [.Fs, .Stdio, .Env, .Process]
     deps: [Dep { name: "fcb.office", source: .Path { path: "../office" }, caps: [] }, Dep { name: "fcb.doc", source: .Path { path: "../doc" }, caps: [] }]

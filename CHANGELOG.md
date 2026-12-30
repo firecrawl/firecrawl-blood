@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 Lists and links in the Markdown are closer to the page. [@lucasmariano003-wq](https://github.com/lucasmariano003-wq) reported both problems, each with a small page that shows it. Thank you!
 

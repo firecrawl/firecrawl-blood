@@ -28,7 +28,7 @@ Start with public URLs. Set `FIRECRAWL_CLOUD=off` if you want to keep everything
 ./fcb data fred series/observations --options '{"series_id":"CPIAUCSL"}'
 ```
 
-`fcb help` lists every flag. Sites see a browser's User-Agent that ends in `FirecrawlBlood/0.5.0`; `--user-agent` or `FIRECRAWL_LOCAL_USER_AGENT` sets another. A flag that does nothing for a command gets a warning. `--browser` is there so that Local's command lines work; `always` gets a warning too, since fcb has no browser. fcb exits with 0 when all went well, 1 when something failed and 2 when the command line makes no sense.
+`fcb help` lists every flag. Sites see a browser's User-Agent that ends in `FirecrawlBlood/0.6.0`; `--user-agent` or `FIRECRAWL_LOCAL_USER_AGENT` sets another. A flag that does nothing for a command gets a warning. `--browser` is there so that Local's command lines work; `always` gets a warning too, since fcb has no browser. fcb exits with 0 when all went well, 1 when something failed and 2 when the command line makes no sense.
 
 **Pages.** By default a scrape leaves out navigation, headers, footers, cookie banners and the like. `--full-page` keeps them. `--include-tags` and `--exclude-tags` take CSS selectors: the first keeps only what they match, the second drops it. `html` is the cleaned page, `rawHtml` the page as it came, and `rawBase64` its bytes, for files of any type. Links to a place on the same page, such as footnotes and tables of contents, keep their whole address. `--no-same-page-links` leaves their text only, which makes shorter Markdown. The metadata has the title, description, language, icon, author, canonical address, headings, JSON-LD and every meta tag of the page, under Firecrawl's names.
 
