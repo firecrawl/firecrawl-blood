@@ -4,10 +4,9 @@
 
 ## Use
 
-Start with public URLs. The examples keep everything on this machine for this terminal session.
+Start with public URLs. Set `FIRECRAWL_CLOUD=off` if you want to keep everything on this machine.
 
 ```sh
-export FIRECRAWL_CLOUD=off
 ./fcb scrape https://example.com                 # Firecrawl JSON: {"success":true,"data":{"markdown":...,"metadata":{...}}}
 ./fcb scrape https://example.com --markdown      # just the Markdown
 ./fcb scrape https://example.com https://example.org   # several pages, side by side: a JSON array of envelopes
@@ -22,6 +21,11 @@ export FIRECRAWL_CLOUD=off
 ./fcb map https://docs.firecrawl.dev/ --search scrape --limit 50  # {"success":true,"links":[...]}
 
 ./fcb serve --port 3002                          # the Firecrawl API on 127.0.0.1
+
+./fcb search "blood programming language"        # web search on Firecrawl Cloud (no account needed)
+./fcb login                                      # sign in once in your browser for Alexandria and account tools
+./fcb find-tools "company filings"               # find Alexandria data providers
+./fcb data fred series/observations --options '{"series_id":"CPIAUCSL"}'
 ```
 
 `fcb help` lists every flag. Sites see a browser's User-Agent that ends in `FirecrawlBlood/0.5.0`; `--user-agent` or `FIRECRAWL_LOCAL_USER_AGENT` sets another. A flag that does nothing for a command gets a warning. `--browser` is there so that Local's command lines work; `always` gets a warning too, since fcb has no browser. fcb exits with 0 when all went well, 1 when something failed and 2 when the command line makes no sense.
@@ -92,31 +96,39 @@ Each tool's settings file gets an entry `firecrawl` that runs `fcb mcp`. Everyth
 | Tools | Where they run |
 |---|---|
 | `firecrawl_scrape`, `firecrawl_map`, `firecrawl_crawl`, `firecrawl_check_crawl_status`, `firecrawl_parse`, `firecrawl_batch_*` with `scrape` | On this machine |
-| `firecrawl_search` | Firecrawl Cloud |
-| The rest, such as `firecrawl_interact` and `firecrawl_monitor_*` | Firecrawl Cloud, listed when `FIRECRAWL_API_KEY` is set |
+| `firecrawl_search` | Firecrawl Cloud (works keyless or signed in) |
+| Alexandria and account tools: `alexandria_library_search`, `alexandria_library_read`, `people_company_search`, `people_company_enrich`, `jobs_search`, `shopping_search`, `firecrawl_research_*`, `firecrawl_developer_search`, `firecrawl_gov_search`, `firecrawl_interact`, `firecrawl_monitor_*` | Firecrawl Cloud, listed once signed in with `fcb login` or when `FIRECRAWL_API_KEY` is set |
 
-With `FIRECRAWL_CLOUD=off` only the first row is listed. A call that names a private address is never sent to the Cloud.
+With `FIRECRAWL_CLOUD=off` only the first row is listed. With `FIRECRAWL_CLOUD=search` only local tools and `firecrawl_search` are listed. Restart your AI tool after running `fcb login` so `fcb mcp` picks up the Alexandria and account tools. A call that names a private address is never sent to the Cloud.
 
 An answer has at most 40,000 characters, because agents cut longer ones or put them in a file. A longer page, crawl or map comes in parts: the answer says what is missing and which call reads on. `--max-chars N` changes the limit, and 0 removes it. Crawls and batches end with the session. Batch exports (JSON, JSONL, CSV, TSV, Markdown, XLSX, ZIP) are files in your temporary folder.
 
 ## Firecrawl Cloud
 
-Some things need Firecrawl's service. fcb uses it like Local does:
+Some things need Firecrawl's service because a laptop does not have the search index, the network, or the data providers. fcb uses Firecrawl Cloud like Local does:
 
+- **Web search** runs on Firecrawl Cloud: `fcb search "query"`, `POST /v2/search` through `fcb serve`, and `firecrawl_search` in `fcb mcp`. Keyless search works out of the box within rate limits.
 - **A page this machine can't get** is retried there by `scrape` and `serve`: after a connection failure, a bot check, a file that fcb can't read, or a PDF with no text on any page. The result says `"source": "firecrawl-cloud"`. With an account, Firecrawl charges [a credit for each page of a PDF](https://docs.firecrawl.dev/features/scrape). `crawl`, batch scrapes and `map` never ask the Cloud.
-- **Commands that run there:** `fcb search "query"`, `fcb find-tools "query"` for its catalogue of data providers, and `fcb data PROVIDER CAPABILITY --options '{...}'` to ask one.
+- **[Alexandria](https://alexandria.firecrawl.dev/) data providers** run on Firecrawl Cloud for structured records (company filings, people and company data, jobs, court records, research papers, and more). Use `fcb find-tools "query"` to discover providers, `fcb data PROVIDER CAPABILITY --options '{...}'` to run one, or `alexandria_library_search` / `alexandria_library_read` through `fcb mcp`. Running providers needs a free Firecrawl account via `fcb login` (or `FIRECRAWL_API_KEY`).
 - **The rest of the API**, such as `/v2/search` and `/v2/parse`, is passed on by `serve`.
+
+| Feature | Runs on Firecrawl Cloud | Account needed |
+|---|---|---|
+| Search (`fcb search`, `/v2/search`, `firecrawl_search`) | Yes | No, keyless search is rate limited |
+| Blocked-page & scanned-PDF fallback (`scrape`, `serve`) | Yes | No |
+| Alexandria data providers (`fcb find-tools`, `fcb data`, MCP) | Yes | Yes, a free account via `fcb login` |
 
 | Variable | Effect |
 |---|---|
-| `FIRECRAWL_CLOUD=off` | Nothing goes to the Cloud. |
-| `FIRECRAWL_CLOUD=search` | Only searches do. |
-| `FIRECRAWL_API_KEY` | Your account's key. Without one you get what Firecrawl gives to anyone: searches and retries, within its limits. |
+| `FIRECRAWL_CLOUD=auto` (default) | Search, fallback retries, and Alexandria all work. |
+| `FIRECRAWL_CLOUD=search` | Only web search goes to Firecrawl Cloud. |
+| `FIRECRAWL_CLOUD=off` | Nothing goes to Firecrawl Cloud. |
+| `FIRECRAWL_API_KEY` | Your account's key (overrides any saved `fcb login`). Without one you get keyless search and retries within Firecrawl's limits. |
 | `FIRECRAWL_API_URL` | Another endpoint than `https://api.firecrawl.dev`. Use only one you trust. |
 
-Unset, `FIRECRAWL_CLOUD` means everything, as in Local. A value that fcb doesn't know means nothing.
+Unset, `FIRECRAWL_CLOUD` means `auto`, as in Local. A value that fcb doesn't know turns the Cloud off.
 
-`fcb login` signs you in with your browser and saves the key where the Firecrawl CLI keeps it. fcb uses a login that is already there, and sends its key only to the API that gave it.
+`fcb login` signs you in with your browser and saves the key in the same place as the Firecrawl CLI and official Rust `firecrawl-local`. fcb uses a login that is already there, and sends its key only to the API that gave it. A running `fcb serve` picks up a new login immediately; restart your AI tool to load Alexandria tools in `fcb mcp`.
 
 A retry sends the full address (with its query), the formats and tags you asked for, the fcb version and your key. Your own request headers stay here. Don't use signed links, credentials or private data, or set `FIRECRAWL_CLOUD=off` before you start.
 

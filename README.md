@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#install"><strong>Install fcb</strong></a> ·
+  <a href="#what-runs-where">What runs where</a> ·
   <a href="GUIDE.md">CLI guide</a> ·
   <a href="BENCHMARKS.md">Reproduce the benchmarks</a> ·
   <a href="https://github.com/firecrawl/firecrawl/tree/main/apps/local">Official Firecrawl Local</a>
@@ -15,8 +16,10 @@ Couldn't wait.
 I rewrote [Firecrawl Local](https://github.com/firecrawl/firecrawl/tree/main/apps/local) in [Blood](https://blood-lang.org/): `scrape`, `crawl`, `map`, the Firecrawl API with `serve`, and tools for AI agents with `mcp`. The result is `fcb`, an 8.8 MB binary on Apple Silicon. Naturally, I used it to scrape Blood.
 
 ```sh
-FIRECRAWL_CLOUD=off ./fcb scrape https://blood-lang.org --markdown
+./fcb scrape https://blood-lang.org --markdown
 ```
+
+Pages and documents are fetched and cleaned on your machine. Web `search`, pages that block local fetches, and [Alexandria](https://alexandria.firecrawl.dev/) data providers (`find-tools`, `data`, and account MCP tools) run on [Firecrawl Cloud](#what-runs-where), which you can turn off with `FIRECRAWL_CLOUD=off`.
 
 This is a personal experiment, not an official release. **For the supported Rust CLI, [install Firecrawl Local](https://github.com/firecrawl/firecrawl/tree/main/apps/local#install).**
 
@@ -40,9 +43,9 @@ This compares two implementations, not two languages. `fcb` doesn't render JavaS
 
 ## Install
 
-Blood is pre-alpha and its TLS stack is unaudited. Use public pages only. **Cloud fallback is on by default.** `scrape` and `serve` may send the full URL to Firecrawl Cloud on retry. The examples below turn it off. Read the [safety notes](GUIDE.md#safety) before using it.
+Blood is pre-alpha and its TLS stack is unaudited. Use public pages only. **Firecrawl Cloud is on by default** for web search, Alexandria data providers, and retries on blocked pages or scanned PDFs (private/local addresses are never sent; set `FIRECRAWL_CLOUD=off` to keep everything on this machine). `scrape` and `serve` may send the full URL to Firecrawl Cloud on retry. Read the [safety notes](GUIDE.md#safety) before using it.
 
-Download the file for your platform and `SHA256SUMS` from [the v0.5.0 release](https://github.com/kllymx/firecrawl-blood/releases/tag/v0.5.0). [What changed](CHANGELOG.md). No Blood compiler or API key is needed for the local demo.
+Download the file for your platform and `SHA256SUMS` from [the v0.5.0 release](https://github.com/kllymx/firecrawl-blood/releases/tag/v0.5.0). [What changed](CHANGELOG.md). No Blood compiler or API key is needed to start scraping or searching.
 
 | Platform | File | Needs |
 |---|---|---|
@@ -76,7 +79,6 @@ grep " $file\$" SHA256SUMS | sha256sum -c - &&
 Try the command from the video:
 
 ```sh
-export FIRECRAWL_CLOUD=off
 ./fcb --version
 ./fcb scrape https://blood-lang.org --markdown
 ```
@@ -88,14 +90,40 @@ There is no Windows or Intel Mac download. fcb does [build and run on Windows](G
 ## Try it
 
 ```sh
-export FIRECRAWL_CLOUD=off
 ./fcb scrape https://example.com --markdown
 ./fcb crawl https://docs.firecrawl.dev --limit 10 --out docs
 ./fcb map https://docs.firecrawl.dev --limit 10
 ./fcb serve --port 3002
+
+./fcb search "blood programming language"          # Firecrawl Cloud web search (no account needed)
+./fcb login                                        # free Firecrawl sign-in for Alexandria
+./fcb find-tools "company filings"                 # discover Alexandria data providers
+./fcb data fred series/observations --options '{"series_id":"CPIAUCSL"}'
 ```
 
-`serve` starts the Firecrawl API on `127.0.0.1`. `./fcb init` gives Firecrawl's tools to the AI agents on your machine. See the [CLI and Python SDK examples](GUIDE.md#use), [build from source](GUIDE.md#build-from-source) or read the [limits](GUIDE.md#limits).
+`serve` starts the Firecrawl v2 API on `127.0.0.1` and forwards `/v2/search` and other cloud routes to Firecrawl Cloud. `./fcb init` adds Firecrawl's MCP tools (local scrape, crawl, map, and document parsing plus Cloud search and Alexandria) to Claude Code, Claude Desktop, Cursor, Windsurf, Gemini CLI, and Codex. See the [CLI and Python SDK examples](GUIDE.md#use), [build from source](GUIDE.md#build-from-source) or read the [limits](GUIDE.md#limits).
+
+## What runs where
+
+Scraping, crawling, mapping, and PDF/Office parsing run on your machine. `crawl` and `map` never ask Firecrawl Cloud. When your machine can't get a page or read a file, `scrape` and `serve` send its full URL there and retry. `serve` also passes on the API routes it doesn't run itself, such as `/v2/search` and `/v2/parse`.
+
+Three things run on [Firecrawl Cloud](GUIDE.md#firecrawl-cloud) because a laptop does not have the index, the network, or the data providers:
+
+| Feature | How to use it | Account needed |
+|---|---|---|
+| **Web search** | `fcb search`, `/v2/search` via `serve`, `firecrawl_search` in MCP | No, keyless search is rate limited |
+| **Pages that refuse your machine** | Automatic fallback on `scrape` and `serve` for blocked pages and scanned PDFs (`"source": "firecrawl-cloud"`) | No |
+| **Alexandria data providers** | `fcb find-tools`, `fcb data`, plus `alexandria_library_*`, `people_company_*`, `jobs_search`, `shopping_search`, and `firecrawl_research_*` in MCP | Yes, a free Firecrawl account via `fcb login` |
+
+`fcb login` opens your browser and saves your API key in the same place as the Firecrawl CLI and official Rust `firecrawl-local`, so signing in once works across all three. Restart your AI tool after signing in so `fcb mcp` lists the Alexandria and account tools.
+
+Control the hand-off with `FIRECRAWL_CLOUD`:
+
+| Value | Effect |
+|---|---|
+| `auto` (default) | Search, blocked-page/scanned-PDF fallback, and Alexandria all work |
+| `search` | Only web search goes to Firecrawl Cloud |
+| `off` | Nothing goes to Firecrawl Cloud |
 
 ## License
 
