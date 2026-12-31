@@ -170,10 +170,10 @@ curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/5e39bf1df33b6f948a
 ```
 
 ```sh
-sh install.sh --version 0.0.26          # about 240 MB in ~/.blood
+sh install.sh --version 0.0.28          # about 240 MB in ~/.blood
 export PATH="$HOME/.blood/bin:$PATH"
 
-blood pkg fetch     # the http, html and regex packages, pinned to v0.0.26 in package.lock
+blood pkg fetch     # the http, html and regex packages, pinned to v0.0.28 in package.lock
 blood test          # ok ... failed=0
 blood build         # writes ./fcb (optimized; about 6 s on an M5 Max, 22 s on a 4-core VM)
 ```

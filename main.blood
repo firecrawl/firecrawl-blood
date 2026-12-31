@@ -352,9 +352,9 @@ pub fn main() -> u8 {
         provide { GlibcHeap } { let _ = keep_less() }
         try {
             provide { std.tasks.PoolTasks } {
-                provide { GlibcHeap, InTurn(std.tasks.Tasks.width()), http.DnsLookup, Guarded, RootsIn(own_roots), ExtraRoots(extra), http.Client.Reactor(cfg), Direct, Tls12Sites(open), OrOlder(a.tls12), Patient } {
+                provide { GlibcHeap, InTurn(std.tasks.Tasks.width()), http.DnsLookup, Guarded, RootsIn(own_roots), ExtraRoots(extra), tls.Unaudited, http.Client.Reactor(cfg), Direct, Tls12Sites(open), OrOlder(a.tls12), Patient } {
                     if !built_in { return provide { ToCloud(login, !open) } { run_as(a) } }
-                    provide { BuiltInRoots, ExtraRoots(extra), http.Client.Reactor(cfg), OrOuter, OlderOrOuter(open), OrOlder(a.tls12), Patient, ToCloud(login, !open) } { run_as(a) }
+                    provide { BuiltInRoots, ExtraRoots(extra), tls.Unaudited, http.Client.Reactor(cfg), OrOuter, OlderOrOuter(open), OrOlder(a.tls12), Patient, ToCloud(login, !open) } { run_as(a) }
                 }
             }
         } catch {
