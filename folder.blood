@@ -6,6 +6,7 @@
 ///
 ///     {"found":"https://e.com/a","depth":1}       a page was found; the first one has index 0
 ///     {"page":0,"url":"...","title":"A","number":1}   page 0 is here, as 0001-e.com_a.md
+///     {"page":1,"url":"...","title":"B","warning":"...","number":2}   the same, for a page with a warning
 ///     {"page":0,"from":1,"number":2}              its file gets another number
 ///     {"moved":3}                                 page 3 only led to another address
 ///     {"blocked":"https://e.com/b","depth":1}     robots.txt forbids a link
@@ -78,6 +79,7 @@ priv struct Kept {
     index: u64
     url: str
     title: str
+    warning: str = ""
     /// What its file name starts with, or 0 while it waits.
     number: u64 = 0
     /// The number before that, under which its file is until it is renamed.
@@ -112,7 +114,10 @@ priv fn Plan.line(mut p: Plan, o: api.Fields) { p.lines.push_str("${o.object()}\
 priv fn head_of(url: str) -> str { "---\nurl: ${std.json.encode(one_line(url))}\n" }
 
 /// The text of a page's file.
-pub fn page_text(p: CrawlPage) -> str { "${head_of(p.url)}title: ${std.json.encode(one_line(p.title))}\n---\n\n${p.markdown}\n" }
+pub fn page_text(p: CrawlPage) -> str {
+    let warning = if p.warning.len() > 0 { "warning: ${std.json.encode(one_line(p.warning))}\n" } else { "" }
+    "${head_of(p.url)}title: ${std.json.encode(one_line(p.title))}\n$warning---\n\n${p.markdown}\n"
+}
 
 priv fn Contents.find(s: Contents, index: u64) -> Option<u64> { if index < s.at.len() && s.at[index] > 0 { .Some(s.at[index] - 1) } else { .None } }
 
@@ -149,7 +154,11 @@ priv fn Contents.note(mut s: Contents, k: u64, mut plan: Plan) {
     let o = api.Fields {}
     let p: view Kept = s.pages[k]
     o.number("page", p.index)
-    if !p.noted { o.text("url", p.url); o.text("title", p.title) }
+    if !p.noted {
+        o.text("url", p.url)
+        o.text("title", p.title)
+        if p.warning.len() > 0 { o.text("warning", p.warning) }
+    }
     if p.from > 0 { o.number("from", p.from) }
     if p.number > 0 { o.number("number", p.number) }
     plan.line(o)
@@ -199,7 +208,7 @@ pub layer InFolder(at: Folder, move fd: std.os.Fd, move so_far: Contents): Shelf
             for n in std.mem.take(mut c.notes) { plan.line(note_line(n)) }
             let first_new = s.pages.len()
             let kept = std.mem.take(mut made)
-            for p in move kept { s.add(Kept { index: p.order, url: p.url, title: p.title }) }
+            for p in move kept { s.add(Kept { index: p.order, url: p.url, title: p.title, warning: p.warning }) }
             s.pass(c.settled(), at, mut plan)
             for k in first_new..s.pages.len() {
                 if s.pages[k].number > 0 { continue }
@@ -220,7 +229,7 @@ pub layer InFolder(at: Folder, move fd: std.os.Fd, move so_far: Contents): Shelf
             s.pass(c.found(), at, mut plan)
             s.carry_out(plan, at, fd)?
             let out: Vec<CrawlPage> = []
-            for i in 0..s.at.len() { if s.find(i) is .Some(k) { out.push(CrawlPage { url: s.pages[k].url.clone(), title: s.pages[k].title.clone(), order: i }) } }
+            for i in 0..s.at.len() { if s.find(i) is .Some(k) { out.push(CrawlPage { url: s.pages[k].url.clone(), title: s.pages[k].title.clone(), warning: s.pages[k].warning.clone(), order: i }) } }
             out
         }
     }
@@ -276,7 +285,7 @@ priv fn Contents.recall(mut s: Contents, line: str, mut c: api.Crawl) -> bool {
         return number > 0
     }
     if !c.recall(.Kept { index }) { return false }
-    s.add(Kept { index, url: text_at(v, "url"), title: text_at(v, "title"), number, from, noted: true })
+    s.add(Kept { index, url: text_at(v, "url"), title: text_at(v, "title"), warning: text_at(v, "warning"), number, from, noted: true })
     true
 }
 
