@@ -1,0 +1,89 @@
+namespace fcb
+
+/// Sentences that differ in every word but a few, so that no three words in a row are the same.
+priv fn lines(what: str, n: u64) -> Vec<str> { ["Open the $what$i menu and choose $what$i, then save your $what$i settings." for i in 0..n] }
+
+/// A page as MDX sites send it: `shown` as HTML, and all of `source` for the browser.
+priv fn mdx(shown: Vec<str>, source: Vec<str>) -> str {
+    let html = std.text.join(["<p>$l</p>" for l in shown], "\n")
+    let code = std.text.join(["_jsx(_components.p,{children:`$l`})" for l in source], ",")
+    "<html><body><main><h1>Setup</h1>$html</main><template data-x=\"manifest\">{\"page\":{\"compiledSource\":${std.json.encode(code)}}}</template></body></html>"
+}
+
+test "a page whose source has sentences that it lacks may be missing parts" {
+    let all = lines("first", 20)
+    let more = [x.clone() for x in all]
+    more.append_move(lines("second", 9))
+    assert !partly_rendered(mdx(all, all))
+    assert partly_rendered(mdx(all, more))
+    assert partly_rendered(mdx([], all))
+    // A sentence or two is too little to tell.
+    assert !partly_rendered(mdx(all, more[..23].to_vec()))
+}
+
+test "what is said twice is missing once" {
+    let same: Vec<str> = []
+    for _ in 0..50 { same.append_move(lines("only", 1)) }
+    assert !partly_rendered(mdx([], same))
+}
+
+test "text is found in attributes, across elements and character references, in any case" {
+    let source = [x.replace("menu", "menu's") for x in lines("item", 12)]
+    let marked = [x.replace("menu's", "<b>menu&#39;s</b>").replace("Open", "OPEN") for x in source]
+    assert !partly_rendered(mdx(marked, source))
+    let alts = ["<img alt=\"$x\">" for x in source]
+    assert !partly_rendered(mdx(alts, source))
+}
+
+test "only the source of a page counts, not what else waits in its scripts" {
+    let data = std.json.encode(std.text.join(lines("hidden", 60), " "))
+    assert !partly_rendered("<main><p>Short.</p></main><script type=\"application/json\">{\"messages\":$data}</script>")
+    assert !partly_rendered("<main><p>Short.</p></main><template><p>$data</p></template>")
+    // Text in a template is not on the page.
+    let all = lines("first", 20)
+    assert partly_rendered("<template><p>${std.text.join(all, "</p><p>")}</p></template>${mdx([], all)}")
+}
+
+/// Source that shows `told` only to `who`, and `after` to everybody.
+priv fn shown_to(who: str, told: Vec<str>, after: Vec<str>) -> str {
+    let calls = std.text.join(["_jsx(p,{children:`:) \\` $l`})" for l in told], ",")
+    mdx([], ["`}),_jsx(Visibility,{for:`$who`,children:[$calls]}),_jsx(p,{children:`${std.text.join(after, "`,`")}"])
+}
+
+test "what a site shows to AI agents alone is not missing" {
+    let all = lines("first", 20)
+    assert partly_rendered(shown_to("humans", all, []))
+    assert !partly_rendered(shown_to("agents", all, []))
+    assert partly_rendered(shown_to("agents", all, all))
+}
+
+test "styles and code in the source are not sentences" {
+    let css = [".card$i { transform .2s ease, border-color .2s ease; margin: 0 0 14px; font-weight: 600 }" for i in 0..40]
+    let code = ["const value$i=async text$i=>{try{return await read(text$i)}catch{return false}}" for i in 0..40]
+    assert !partly_rendered(mdx([], css))
+    assert !partly_rendered(mdx([], code))
+}
+
+test "a page cut at any byte is read or not, but never stops the program" {
+    let page = "<p>a &amp b</p><!-- x --><script>1</script>${mdx(lines("a", 2), lines("b", 2))}\\u00"
+    for cut in 0..page.len() { let _ = partly_rendered(page[..page.floor_char_boundary(cut)]) }
+    for tail in ["<", "<!", "<!--", "<!-->", "</", "<script", "<script>", "<template></", "&", "&#", "\"compiledSource\":\"", "\"compiledSource\":\"\\", "\"compiledSource\":\"\\u", "\"compiledSource\":\"a b", "\"compiledSource\":\"Visibility,{for:`agents`", "\"compiledSource\":\"Visibility,{for:`agents`\\\\"] {
+        assert !partly_rendered(tail)
+        assert !partly_rendered("\"compiledSource\":\"x\"$tail")
+    }
+}
+
+priv fn warning_of(page: str) -> str {
+    let l = scrape_html(page.clone(), "https://e.com/", 200, "text/html", api.ScrapeSpec {}, conversion_of(api.ScrapeSpec {}, false) ?? Conversion {})
+    match l.got { .Page(p) => std.text.join(p.warnings, " "), _ => "no page" }
+}
+
+test "the softer warning is for pages that have their text" {
+    let all = lines("first", 40)
+    let more = [x.clone() for x in all]
+    more.append_move(lines("second", 9))
+    assert warning_of(mdx(all, all)) == ""
+    assert warning_of(mdx(all, more)) == PARTS_WARNING
+    let shell = mdx([], all).replace("<main>", "<main id=\"root\"><script></script>")
+    assert warning_of(shell) == JS_WARNING
+}
