@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  BLOOD_VERSION: 0.0.26
+  BLOOD_VERSION: 0.0.29
   # Without this the Linux files only start on glibc 2.36 and newer.
   BLOOD_NO_RELR: 1
   FIRECRAWL_CLOUD: "off"
@@ -22,21 +22,21 @@ jobs:
         include:
           - os: ubuntu-24.04
             blood: linux-x86_64.tar.gz
-            sha256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+            sha256: 9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083
           - os: ubuntu-24.04-arm
             blood: linux-arm64.tar.gz
-            sha256: 5dfb7513c951b806aa32caf6c2bfedefd07e509571634624f5f27062ad219870
+            sha256: 7d89c373b932ae318c022644e7101fa9a2cd792ff293e76012c19abcc5b51025
           - os: macos-15
             blood: macos-arm64.tar.gz
-            sha256: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+            sha256: f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86
           - os: windows-2025
             blood: windows-x86_64.zip
-            sha256: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+            sha256: d171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb
             exe: .exe
           # Blood itself runs under x64 emulation here; fcb is built for ARM64 and runs natively.
           - os: windows-11-arm
             blood: windows-x86_64.zip
-            sha256: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+            sha256: d171ec135ccffc0ef69a218c25bcb349578775ad614adc26799cbc832d1388bb
             exe: .exe
             build: --target aarch64-pc-windows-msvc
     name: ${{ matrix.os }}

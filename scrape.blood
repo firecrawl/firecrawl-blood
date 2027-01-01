@@ -158,6 +158,8 @@ pub fn refresh_target(page: str, base: str) -> str {
 
 priv const REFRESHES_MAX: u64 = 3
 priv const JS_WARNING: str = "This page builds its content with JavaScript, so this result is probably incomplete. fcb does not run a browser."
+/// For a page that has text of its own, and may be whole but for one component.
+priv const PARTS_WARNING: str = "Parts of this page are built with JavaScript and may be missing here. fcb does not run a browser."
 
 priv fn failed(code: str, error: str) -> Landing { Landing { got: .Failed(api.Fault { code: code.clone(), error: error.clone() }) } }
 
@@ -294,7 +296,10 @@ priv fn scrape_html(move text: str, at: str, status: u16, ctype: str, spec: api.
     if looks_blocked(status, seen) {
         p.blocked = true
         p.warnings.push("This site did not serve the page to this machine (status $status), so the content is missing or is a bot check.")
-    } else if status >= 200 && status < 400 && (how.include.len() == 0 || missing) && !c.plain && needs_browser(text, if c.whole { "" } else { seen }) { p.warnings.push(JS_WARNING.clone()) }
+    } else if status >= 200 && status < 400 && (how.include.len() == 0 || missing) && !c.plain {
+        if needs_browser(text, if c.whole { "" } else { seen }) { p.warnings.push(JS_WARNING.clone()) }
+        else if partly_rendered(text) { p.warnings.push(PARTS_WARNING.clone()) }
+    }
     if missing { p.warnings.push("Nothing with text on this page matches 'includeTags'.") }
     if c.cut { p.warnings.push("This page is too large to be converted whole, so its end is missing.") }
     if spec.wants("rawHtml") { p.raw_html = .Some(move text) }

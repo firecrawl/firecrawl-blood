@@ -1,8 +1,8 @@
 /// Fetching: request shape, redirects, gzip, charsets, and the link-local and metadata guard.
 namespace fcb
 
-pub const VERSION: str = "0.6.0"
-priv const UA: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 FirecrawlBlood/0.6.0 (+https://firecrawl.dev/local)"
+pub const VERSION: str = "0.7.0"
+priv const UA: str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 FirecrawlBlood/0.7.0 (+https://firecrawl.dev/local)"
 /// Pages may come as markdown. Some sites answer 404 to any request that says so.
 priv const ACCEPT_PAGE: str = "text/html,application/xhtml+xml,application/xml;q=0.9,text/markdown;q=0.9,*/*;q=0.8"
 priv const ACCEPT_HTML: str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"

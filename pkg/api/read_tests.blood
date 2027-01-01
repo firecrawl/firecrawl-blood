@@ -1,6 +1,6 @@
 namespace fcb.api
 
-priv fn config() -> Config { Config { version: "0.6.0", seed: [7u8; 32] } }
+priv fn config() -> Config { Config { version: "0.7.0", seed: [7u8; 32] } }
 
 priv fn post(path: str, body: str) -> Request { Request { method: "POST", path: path.clone(), body: body.clone(), host: "localhost:3002" } }
 
@@ -27,7 +27,7 @@ priv fn spec_of(options: str) -> ScrapeSpec fails { Fault } {
 }
 
 test "routes" {
-    assert outcome(Request { path: "/health" }) == "200 {\"status\":\"ok\",\"engine\":\"fcb\",\"version\":\"0.6.0\"}"
+    assert outcome(Request { path: "/health" }) == "200 {\"status\":\"ok\",\"engine\":\"fcb\",\"version\":\"0.7.0\"}"
     assert outcome(post("/v2/scrape", "{\"url\":\"example.com\"}")) == "scrape https://example.com/ markdown, 0"
     assert outcome(post("/v1/scrape/", "{\"url\":\" http://example.com/a b \"}")) == "scrape http://example.com/a%20b markdown, 0"
     assert outcome(post("/v2/map", "{\"url\":\"example.com\",\"search\":\"docs\"}")) == "map docs"

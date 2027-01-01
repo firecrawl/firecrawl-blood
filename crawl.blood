@@ -81,6 +81,8 @@ pub struct CrawlPage {
     /// The API's document, unless only the markdown was asked for.
     pub json: str = ""
     pub markdown: str = ""
+    /// Why its text may not be all that the page shows. The document in `json` has it too.
+    pub warning: str = ""
     order: u64 = 0
 }
 
@@ -124,7 +126,7 @@ priv fn pump(m: std.sync.Mutex<Run>, ch: std.sync.Channel<api.Task>) needs { std
 priv fn page_made(t: api.Task, spec: api.ScrapeSpec, move l: Landing, as_json: bool) -> CrawlPage {
     let out = CrawlPage { url: t.url.clone(), title: l.title, order: t.index }
     if as_json { out.json = document_json(t.url, spec, l.got) }
-    else if move l.got is .Page(p) { out.url = p.url; out.markdown = p.markdown ?? "" }
+    else if move l.got is .Page(p) { out.url = p.url; out.markdown = p.markdown ?? ""; out.warning = std.text.join(p.warnings, " ") }
     out
 }
 

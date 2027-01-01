@@ -123,6 +123,18 @@ def more():
     r = crawl(s, folder(), "--resume"); check("--resume in a new folder starts a crawl, and says so", r.returncode == 0 and "starts from the beginning" in r.stderr, r.stderr)
     r = run("crawl", s.url + "/", "--resume"); check("--resume without --out is refused", r.returncode == 2 and "--out" in r.stderr, r)
 
+def warnings():
+    """Pages that are not whole are named, in the folder too, and a resumed crawl still knows them."""
+    shell = "<title>App</title><div id=\"root\"></div><script>" + "x();" * 200 + "</script>"
+    said = " ".join(f"<p>{'word ' * 30}{i}</p>" for i in range(9)); lacks = [f"In step{i} the word{i} opens a menu{i} with item{i} and tab{i} to choose{i} here." for i in range(20)]
+    part = f"<title>Part</title><main>{said}</main><template>" + json.dumps({"compiledSource": ",".join(f"_jsx(p,{{children:`{x}`}})" for x in lacks)}, separators=(",", ":")) + "</template>"
+    s = Site({"/": links("/app", "/part", "/whole", "/gone"), "/app": shell, "/part": part, "/whole": f"<title>Whole</title><main>{said}</main>"}); out = folder(); r = crawl(s, out)
+    heads = lambda: {p: b.split(b"\n---\n")[0].count(b"\nwarning: ") for b in files(out).values() for p in [json.loads(b.split(b"\n")[1][5:])[len(s.url):]]}
+    told = lambda r: sorted(l.split(": ")[1][len(s.url):] for l in r.stderr.splitlines() if l.startswith("warning: "))
+    check("a crawl names the pages that need JavaScript, counts them, and says it in their files", r.returncode == 0 and told(r) == ["/app", "/part"] and ", 2 with a warning, 1 errors" in r.stderr and heads() == {"/": 0, "/app": 1, "/part": 1, "/whole": 0}, (r.stderr, heads()))
+    had = files(out); s.log.clear(); r = crawl(s, out, "--resume"); check("and --resume says it again without fetching them", r.returncode == 0 and told(r) == ["/app", "/part"] and asked(s) == [] and files(out) == had, (r.stderr, s.log))
+    d = json.loads(run("crawl", s.url + "/").stdout)["data"]; check("they are the pages with a warning in the JSON", sorted(p["metadata"]["sourceURL"][len(s.url):] for p in d if p.get("warning")) == ["/app", "/part"], d)
+
 def another():
     s = Site({**tree(5), "/docs/": links("/docs/a", "/docs/b"), "/docs/a": "<p>a</p>", "/docs/b": "<p>b</p>"}); out = folder(); f = ["--exclude", "/b3", "--include", "/", "--exclude", "/b2", "--max-depth", "5"]; crawl(s, out, *f, "--header", "X-Key: hidden-value"); had = files(out); j = read(journal(out)); s.log.clear()
     bad = {"other filters": crawl(s, out, "--exclude", "/b3", "--resume"), "no filters": crawl(s, out, "--resume"), "another depth": crawl(s, out, *f[:-1], "6", "--resume"), "another address": crawl(s, out, *f, "--resume", start="/docs/"), "another site": run("crawl", "http://localhost:1/", "--out", out, "--resume")}
@@ -212,7 +224,7 @@ def together():
 if __name__ == "__main__":
     try:
         with concurrent.futures.ThreadPoolExecutor(4) as ex:
-            for f in [ex.submit(j) for j in (as_they_come, watched, outage, more, another, damaged, odd_folders, names, logins, together, kills)]:
+            for f in [ex.submit(j) for j in (as_they_come, watched, outage, more, warnings, another, damaged, odd_folders, names, logins, together, kills)]:
                 try: f.result()
                 except Exception as e: check("case finished", False, repr(e))
     finally: shutil.rmtree(TMP, ignore_errors=True)

@@ -35,11 +35,19 @@ priv fn stopped(path: str) -> std.sys.IoError { std.sys.io(.BrokenPipe, path) }
 priv struct Pages {
     pages: Vec<(str, str)>
     listed: Vec<str> = []
+    /// The paths of pages that come with a warning.
+    warned: Vec<str> = []
 }
 
 priv const E: str = "https://e.com"
 
 priv fn page_at(url: str, links: str) -> CrawlPage { CrawlPage { url: url.clone(), title: "Of $url", markdown: "# $url\n\n$links\nThe end of $url" } }
+
+priv fn Pages.page(s: Pages, url: str, links: str) -> CrawlPage {
+    let p = page_at(url, links)
+    if s.warned.contains(url[E.len()..]) { p.warning = "Not \"all\"\nof $url." }
+    p
+}
 
 priv fn Pages.answer(s: Pages, t: api.Task) -> (api.Landed, Vec<CrawlPage>) {
     match t.purpose {
@@ -49,7 +57,7 @@ priv fn Pages.answer(s: Pages, t: api.Task) -> (api.Landed, Vec<CrawlPage>) {
             for (path, links) in s.pages {
                 if t.url != "$E$path" { continue }
                 if links.starts_with("-> ") { return (.Moved { to: "$E${links[3..]}" }, []) }
-                let made = page_at(t.url, links)
+                let made = s.page(t.url, links)
                 made.order = t.index
                 return (.Page { url: t.url.clone(), links: ["$E$l" for l in links.split(" ") if l.len() > 0] }, [made])
             }
@@ -121,7 +129,7 @@ priv fn promised(site: Pages, out: CrawlOutcome) -> Vec<(str, str)> {
 }
 
 priv fn Pages.text_of(s: Pages, url: str) -> str {
-    for (path, links) in s.pages { if url == "$E$path" { return page_text(page_at(url, links)) } }
+    for (path, links) in s.pages { if url == "$E$path" { return page_text(s.page(url, links)) } }
     ""
 }
 
@@ -312,6 +320,28 @@ test "a crawl into the folder of an earlier one replaces its pages, as it always
         for (name, text) in seen_files() { assert names.contains(name) == (text != "old") }
         assert seen_files().len() >= names.len() + 2
     }
+}
+
+test "a page's warning is in its file, in the journal and in what the crawl answers" {
+    let site = Pages { pages: linked_site().pages, warned: ["/", "/d"] }
+    provide { std.sys.MemFs, Still, std.sys.Stdio.Null } {
+        let ran = crawl_into(site, Way {})
+        assert [p.url.clone() for p in ran.out.pages if p.warning.len() > 0] == ["https://e.com/", "https://e.com/d"]
+        assert ran.out.pages[0].warning == "Not \"all\"\nof https://e.com/."
+        let files = seen_files()
+        assert files[0].1.starts_with("---\nurl: \"https://e.com/\"\ntitle: \"Of https://e.com/\"\nwarning: \"Not \\\"all\\\" of https://e.com/.\"\n---\n\n# ")
+        assert files[1].1.starts_with("---\nurl: \"https://e.com/a\"\ntitle: \"Of https://e.com/a\"\n---\n\n# ")
+        assert std.sys.Fs.read_text(JOURNAL)?.contains("\"title\":\"Of https://e.com/\",\"warning\":\"Not \\\"all\\\"\\nof https://e.com/.\"")
+        // Nothing is fetched again but the page that is missing, so this comes from the journal.
+        let again = crawl_into(site, Way { resume: true })
+        assert again.fetched == ["/gone"]
+        assert [p.warning.clone() for p in again.out.pages] == [p.warning.clone() for p in ran.out.pages]
+    }
+}
+
+test "a crawl with warnings that is stopped at any operation goes on to the same files" {
+    let site = Pages { pages: listed_site().pages, listed: listed_site().listed, warned: ["/", "/x_y", "/X/y"] }
+    for width in [1u64, 4] { assert std.text.join(stop_everywhere(site, .None, width, true, true), "\n") == "" }
 }
 
 /// Files that can't be locked, for this reason.

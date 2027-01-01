@@ -181,7 +181,7 @@ priv fn seconds_since(t0: u64) -> str needs { std.sys.Clock } {
     if cs < 10 { "${ms / 1000}.0$cs" } else { "${ms / 1000}.$cs" }
 }
 
-/// How many failed pages `crawl --out` names.
+/// How many failed pages `crawl --out` names, and how many with a warning.
 priv const FAILED_SHOWN: u64 = 50
 
 priv fn index_line(name: str, p: CrawlPage) -> str { "$name\t${one_line(p.url)}\t${one_line(p.title)}" }
@@ -206,7 +206,14 @@ priv fn save_pages(res: CrawlOutcome, dir: str, secs: str) -> u8 needs { std.sys
 priv fn print_saved(res: CrawlOutcome, index: Vec<str>, dir: str, secs: str) needs { std.sys.Stdio } {
     for e in res.errors[..std.num.min(res.errors.len(), FAILED_SHOWN)] { std.sys.Stdio.eprintln("failed: ${one_line(e.url)}: ${one_line(e.error)}") }
     if res.errors.len() > FAILED_SHOWN { std.sys.Stdio.eprintln("failed: ${res.errors.len() - FAILED_SHOWN} more, all of which are in the output without --out") }
-    std.sys.Stdio.eprintln("${res.pages.len()} pages in ${secs}s, ${res.errors.len()} errors, ${res.robots_blocked.len()} skipped by robots.txt, saved to $dir")
+    let warned: u64 = 0
+    for p in res.pages {
+        if p.warning.len() == 0 { continue }
+        warned += 1
+        if warned <= FAILED_SHOWN { std.sys.Stdio.eprintln("warning: ${one_line(p.url)}: ${one_line(p.warning)}") }
+    }
+    if warned > FAILED_SHOWN { std.sys.Stdio.eprintln("warning: ${warned - FAILED_SHOWN} more pages have one, as `warning` at the top of their files") }
+    std.sys.Stdio.eprintln("${res.pages.len()} pages in ${secs}s, $warned with a warning, ${res.errors.len()} errors, ${res.robots_blocked.len()} skipped by robots.txt, saved to $dir")
     for line in index { say(line); say("\n") }
 }
 
@@ -352,9 +359,9 @@ pub fn main() -> u8 {
         provide { GlibcHeap } { let _ = keep_less() }
         try {
             provide { std.tasks.PoolTasks } {
-                provide { GlibcHeap, InTurn(std.tasks.Tasks.width()), http.DnsLookup, Guarded, RootsIn(own_roots), ExtraRoots(extra), http.Client.Reactor(cfg), Direct, Tls12Sites(open), OrOlder(a.tls12), Patient } {
+                provide { GlibcHeap, InTurn(std.tasks.Tasks.width()), http.DnsLookup, Guarded, RootsIn(own_roots), ExtraRoots(extra), tls.Unaudited, http.Client.Reactor(cfg), Direct, Tls12Sites(open), OrOlder(a.tls12), Patient } {
                     if !built_in { return provide { ToCloud(login, !open) } { run_as(a) } }
-                    provide { BuiltInRoots, ExtraRoots(extra), http.Client.Reactor(cfg), OrOuter, OlderOrOuter(open), OrOlder(a.tls12), Patient, ToCloud(login, !open) } { run_as(a) }
+                    provide { BuiltInRoots, ExtraRoots(extra), tls.Unaudited, http.Client.Reactor(cfg), OrOuter, OlderOrOuter(open), OrOlder(a.tls12), Patient, ToCloud(login, !open) } { run_as(a) }
                 }
             }
         } catch {
