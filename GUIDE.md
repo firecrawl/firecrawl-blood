@@ -28,7 +28,7 @@ Start with public URLs. Set `FIRECRAWL_CLOUD=off` if you want to keep everything
 ./fcb data fred series/observations --options '{"series_id":"CPIAUCSL"}'
 ```
 
-`fcb help` lists every flag. Sites see a browser's User-Agent that ends in `FirecrawlBlood/0.6.0`; `--user-agent` or `FIRECRAWL_LOCAL_USER_AGENT` sets another. A flag that does nothing for a command gets a warning. `--browser` is there so that Local's command lines work; `always` gets a warning too, since fcb has no browser. fcb exits with 0 when all went well, 1 when something failed and 2 when the command line makes no sense.
+`fcb help` lists every flag. Sites see a browser's User-Agent that ends in `FirecrawlBlood/0.7.0`; `--user-agent` or `FIRECRAWL_LOCAL_USER_AGENT` sets another. A flag that does nothing for a command gets a warning. `--browser` is there so that Local's command lines work; `always` gets a warning too, since fcb has no browser. fcb exits with 0 when all went well, 1 when something failed and 2 when the command line makes no sense.
 
 **Pages.** By default a scrape leaves out navigation, headers, footers, cookie banners and the like. `--full-page` keeps them. `--include-tags` and `--exclude-tags` take CSS selectors: the first keeps only what they match, the second drops it. `html` is the cleaned page, `rawHtml` the page as it came, and `rawBase64` its bytes, for files of any type. Links to a place on the same page, such as footnotes and tables of contents, keep their whole address. `--no-same-page-links` leaves their text only, which makes shorter Markdown. The metadata has the title, description, language, icon, author, canonical address, headings, JSON-LD and every meta tag of the page, under Firecrawl's names.
 
@@ -36,11 +36,11 @@ Start with public URLs. Set `FIRECRAWL_CLOUD=off` if you want to keep everything
 
 **Office files** come back as Markdown too: DOCX, PPTX, XLSX, XLSB, DOC, PPT, XLS, ODT, ODS, ODP, RTF and EPUB. For these and for PDFs it doesn't matter what type the site gives them. AI agents can also read files on this machine, through `fcb mcp`. A document may unpack to 128 MiB and become 32 MiB of Markdown. Beyond that it is cut short with a warning, or refused. So is one that is damaged or needs a password. fcb converts as many at once as the machine has cores, and the others wait their turn within their `--timeout`.
 
-**Crawls** follow links from the first page, below its path unless you say `--entire-domain`, and read the site's sitemaps, unless you say `--no-sitemap`. `--concurrency` (8, at most 64) pages are fetched side by side. `--include` and `--exclude` are regular expressions for the path, can be repeated, and need no `^` to match in the middle. Look-around and back-references (`(?=x)`, `\1`) aren't supported. The first page is always read. Links that end in `.pdf`, `.docx`, `.zip` and other endings of files are not followed, as in Local. Scrape those by their address. `--out` writes `0001-docs.firecrawl.dev_page.md` files with `url` and `title` front matter, the same names Local uses, and lists the pages that failed. Without it, you get one JSON document with every page.
+**Crawls** follow links from the first page, below its path unless you say `--entire-domain`, and read the site's sitemaps, unless you say `--no-sitemap`. `--concurrency` (8, at most 64) pages are fetched side by side. `--include` and `--exclude` are regular expressions for the path, can be repeated, and need no `^` to match in the middle. Look-around and back-references (`(?=x)`, `\1`) aren't supported. The first page is always read. Links that end in `.pdf`, `.docx`, `.zip` and other endings of files are not followed, as in Local. Scrape those by their address. `--out` writes `0001-docs.firecrawl.dev_page.md` files with `url` and `title` front matter, the same names Local uses, and lists the pages that failed. A page that is probably not whole, for instance because it needs JavaScript, has a `warning` there too. The crawl names these pages when it ends, 50 at most, and counts them in its last line. Without it, you get one JSON document with every page.
 
 **A crawl that was stopped.** With `--out`, each page is saved soon after it came, so what a crawl had is there when it is stopped or killed. The same command with `--resume` fetches the rest: pages that are in the folder stay as they are, those that failed or whose file is gone are tried again, and the sitemaps are read again. It needs the same address and the same options that choose pages or parts of them, such as `--include`, `--max-depth` or `--full-page`; with others it stops and says which. `--limit`, `--concurrency`, `--delay` and `--timeout` may change, so a higher `--limit` also extends a crawl that is complete. Give each `--header` again, because fcb doesn't write them down. Without `--resume` a crawl starts over.
 
-What a crawl knows is in a hidden file in the folder, such as `.fcb-crawl-docs.firecrawl.dev.jsonl`. Windows shows it like any other. It stays there when the crawl is complete, and you can delete it if you won't go on with that crawl. It has the addresses and titles of pages, and none of your headers. While a crawl runs, a page may still get another number, because the numbers follow the order in which pages were found and leave out those that failed. The numbers are final when it ends, or change once more when `--resume` finds a page that had failed. A crawl that can't write a page, for instance because the disk is full, ends there with an error. Two crawls of one site can't share a folder at the same time: the second one saves its pages at its end, with a warning. Crawls of different sites can.
+What a crawl knows is in a hidden file in the folder, such as `.fcb-crawl-docs.firecrawl.dev.jsonl`. Windows shows it like any other. It stays there when the crawl is complete, and you can delete it if you won't go on with that crawl. It has the addresses, titles and warnings of pages, and none of your headers. While a crawl runs, a page may still get another number, because the numbers follow the order in which pages were found and leave out those that failed. The numbers are final when it ends, or change once more when `--resume` finds a page that had failed. A crawl that can't write a page, for instance because the disk is full, ends there with an error. Two crawls of one site can't share a folder at the same time: the second one saves its pages at its end, with a warning. Crawls of different sites can.
 
 **A site's own pace.** robots.txt is obeyed unless you pass `--ignore-robots`. If it asks for a pause between pages, fcb keeps it, fetches one page at a time and says so. `--delay SECONDS` sets another pause.
 
@@ -153,7 +153,7 @@ A retry sends the full address (with its query), the formats and tags you asked 
 
 - **TLS 1.3 only, unless you pass `--tls12`.** With it, `scrape`, `crawl`, `map`, `serve` and `mcp` read sites that refuse TLS 1.3 over TLS 1.2, with the ciphers that are still considered safe (ECDHE with AES-GCM or ChaCha20). **It is off by default because fcb's TLS 1.2 client is hand-written and has not been audited.** Once it is on, somebody on your network can make any site look as if it refused TLS 1.3, and so have fcb use that client. What goes to Firecrawl Cloud, your API key included, never does. Without the flag, and for anything older than TLS 1.2, the Cloud may help for `scrape` and `serve`.
 - **Strict HTTP/1.1 parser.** Some servers' replies are rejected as malformed (`bad reply at byte N`). No HTTP/2 client.
-- **No JavaScript rendering.** A JavaScript-heavy page may return incomplete Markdown without triggering a retry.
+- **No JavaScript rendering.** What a page builds in the browser is missing. fcb warns when a page has little text of its own, and when the page carries MDX source, as many documentation sites do, with sentences that its HTML lacks. In other pages a part can be missing without a warning. An incomplete page isn't retried in the Cloud.
 - **PDFs are read by their layout, which can go wrong.** Tables without drawn lines are the weakest part: cells can end up glued together or in the wrong column. Formulas come out line by line, not as LaTeX. Some headings are missed, and some lines become headings that aren't. A small index can land on the wrong line, and tall bars and flat braces are missing. Letters and signs that fcb doesn't know are left out, with a warning from three on a page. A page whose words are drawn as lines or kept as small pictures is left out, also with a warning. A few such words, as in a logo or a title, go missing without one, and so do those on a page with much other text. Page headers and footers can stay in when the page numbers restart or skip. Raised cents stay raised (`$3.²⁹`) when the point is as large as the price, because they could be a footnote.
 - **A document made to be slow can hold a core until its `--timeout`.** Other documents wait meanwhile, but pages don't.
 - **Old and locked Office files are refused:** Word before 6, PowerPoint before 97, Excel before 5, and anything that needs a password. In PPT files numbered lists come out as bullets.
@@ -163,10 +163,10 @@ A retry sends the full address (with its query), the formats and tags you asked 
 
 ## Build from source
 
-You need Clang 16 or newer (Xcode's command line tools on macOS). From the repository root, download and review the [Blood installer](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/tools/install/install.sh) before running it.
+You need Clang 16 or newer (Xcode's command line tools on macOS). From the repository root, download and review the [Blood installer](https://github.com/anomalyco/blood/blob/e81cbcb1b714fe58b5f7105029795fb684385674/tools/install/install.sh) before running it.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/5e39bf1df33b6f948a10ad29dc8060682bf0233d/tools/install/install.sh
+curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/e81cbcb1b714fe58b5f7105029795fb684385674/tools/install/install.sh
 ```
 
 ```sh
@@ -182,7 +182,7 @@ On a pre-Haswell x86-64 CPU, build with `BLOOD_CPU=generic blood build`.
 
 ### Windows
 
-Blood calls its own Windows support experimental. Install it with [its Windows notes](https://github.com/anomalyco/blood/blob/5e39bf1df33b6f948a10ad29dc8060682bf0233d/docs/windows-bootstrap.md#install-it), which also list the LLVM and Visual Studio parts it needs. Then, from the repository root:
+Blood calls its own Windows support experimental. Install it with [its Windows notes](https://github.com/anomalyco/blood/blob/e81cbcb1b714fe58b5f7105029795fb684385674/docs/windows-bootstrap.md#install-it), which also list the LLVM and Visual Studio parts it needs. Then, from the repository root:
 
 ```powershell
 blood pkg fetch
@@ -201,6 +201,7 @@ blood build --target aarch64-pc-windows-msvc -o fcb-arm64.exe   # for ARM64, fro
 | `fetch.blood` | Request headers, redirects, gzip, certificate roots, the metadata-address guard |
 | `roots_extra.blood` | The certificates that `--ca-file` and `FCB_CA_FILE` add |
 | `scrape.blood` | One page: fetch, block detection, Cloud fallback |
+| `partial.blood` | Whether a page leaves parts of its text to JavaScript |
 | `tree.blood`, `rules.blood`, `clean.blood`, `select.blood` | A page as a tree, what counts as page furniture, the cleaned HTML, CSS selectors |
 | `html.blood`, `markdown.blood`, `tables.blood`, `code.blood`, `formula.blood`, `escape.blood`, `links.blood`, `edges.blood` | The tree as Markdown |
 | `head.blood` | Metadata |

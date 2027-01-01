@@ -1,6 +1,6 @@
 Package {
     name: "fcb"
-    version: "0.6.0"
+    version: "0.7.0"
     entry: "fcb.main"
     ffi: Ffi { symbols: ["mallopt", "malloc_trim"] }
     deps: [

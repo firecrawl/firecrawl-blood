@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0
+
+fcb says more often when a page isn't whole. [@HiepPP](https://github.com/HiepPP) reported both gaps, with pages that show them. The move to Blood 0.0.29 is by [@conorbronsdon](https://github.com/conorbronsdon). Thank you both!
+
+**Added**
+
+- `crawl --out` tells you about pages that came with a warning, such as those that need JavaScript: it names them on stderr, counts them in its last line, and writes a `warning` at the top of their files. Before, the warning was only in the JSON of a crawl without `--out`. ([#31](https://github.com/kllymx/firecrawl-blood/issues/31) by [@HiepPP](https://github.com/HiepPP))
+- A warning for pages that have most of their text, but leave a part to JavaScript. It covers pages that carry their MDX source, as documentation sites built with Mintlify do. Other pages can still miss a part without a warning. ([#31](https://github.com/kllymx/firecrawl-blood/issues/31) by [@HiepPP](https://github.com/HiepPP))
+
+**Changed**
+
+- The last line of `crawl --out` has one more number: `4 pages in 0.15s, 2 with a warning, 1 errors, ...`.
+- The journal that `--resume` reads has the warnings too. Pages that an older version saved have none, so crawl again without `--resume` if you want to know.
+- Built with Blood 0.0.29. ([#30](https://github.com/kllymx/firecrawl-blood/pull/30) by [@conorbronsdon](https://github.com/conorbronsdon))
+
 ## 0.6.0
 
 Lists and links in the Markdown are closer to the page. [@lucasmariano003-wq](https://github.com/lucasmariano003-wq) reported both problems, each with a small page that shows it. Thank you!

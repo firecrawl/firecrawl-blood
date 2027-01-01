@@ -1,7 +1,7 @@
 /// The Firecrawl API without its web server: JSON in, jobs out, results in, JSON out.
 Package {
     name: "fcb.api"
-    version: "0.6.0"
+    version: "0.7.0"
     caps: []
     deps: [
         Dep { name: "regex", source: .Blood, caps: [] }
